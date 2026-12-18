@@ -253,6 +253,49 @@
       .conn-grid { grid-template-columns: 1fr; gap: 14px; }
       .ev { grid-template-columns: 1fr; gap: 6px; }
     }
+
+    /* ---------- Radar ---------- */
+    .radar-form { max-width: none; }
+    .radar-grid { display: grid; grid-template-columns: 2fr 1.4fr 0.7fr 1.3fr; gap: 14px; align-items: end; }
+    .rev-pair { display: flex; gap: 8px; align-items: center; }
+    .rev-pair select { flex: 1; min-width: 0; }
+    .recent-searches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 18px; font-size: 13.5px; color: var(--slate); }
+    .recent-searches button { border: 0; cursor: pointer; font: inherit; }
+    .rtools { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 6px 0 14px; }
+    .rtools .check-row { font-weight: 500; }
+    .rlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+    .rcard { padding: 18px 20px; border-radius: 24px; background: var(--clay, #fff); box-shadow: var(--clay-shadow, 0 0 0 1px var(--line)); }
+    .rcard.in-crm { opacity: .72; }
+    .rhead { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: start; }
+    .rhead input[type=checkbox] { width: 18px; height: 18px; margin-top: 4px; accent-color: var(--ink); }
+    .rname { font-size: 16.5px; font-weight: 650; }
+    .rname a { color: inherit; text-decoration: none; }
+    .rname a:hover { text-decoration: underline; }
+    .rsub { font-size: 13.5px; color: var(--slate); margin-top: 2px; }
+    .rbadges { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 12.5px; font-weight: 650; white-space: nowrap; background: var(--paper); box-shadow: var(--clay-shadow-sm, none); }
+    .badge.fit-hi { background: var(--mint, #D7F2E3); } .badge.fit-mid { background: var(--peach, #FFE7CC); } .badge.fit-lo { background: #F6DADA; }
+    .badge.rev { background: var(--sky, #DCEBFB); } .badge.crm { background: var(--lav, #E4E3FB); }
+    .rbody { margin: 14px 0 0 32px; display: grid; gap: 12px; font-size: 14px; }
+    .dm { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(200px, 1.3fr) auto; gap: 8px 14px; align-items: center; padding: 10px 12px; border-radius: 16px; background: var(--paper); box-shadow: var(--clay-press, none); }
+    .dm strong { display: block; } .dm small { color: var(--slate); }
+    .src { font-size: 11.5px; font-weight: 600; padding: 1px 7px; border-radius: 8px; margin-left: 6px; background: var(--mint, #D7F2E3); }
+    .src.guess { background: var(--peach, #FFE7CC); }
+    .dm-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+    .mini { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 12px; border-radius: 11px; font-size: 13px; font-weight: 600; text-decoration: none; color: var(--ink); background: var(--clay, #fff); box-shadow: var(--clay-shadow-sm, 0 0 0 1px var(--line)); border: 0; cursor: pointer; }
+    .mini.wa { color: #0B6B3A; }
+    .rmeta { color: var(--slate); font-size: 13.5px; }
+    .rmeta b { color: var(--ink); font-weight: 600; }
+    .angle { padding: 10px 14px; border-radius: 14px; background: var(--lav, #E4E3FB); font-size: 13.5px; }
+    .progress { font-size: 14px; color: var(--slate); }
+    @media (max-width: 1000px) { .radar-grid { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 820px) {
+      .radar-grid { grid-template-columns: 1fr; }
+      .rbody { margin-left: 0; }
+      .dm { grid-template-columns: 1fr; }
+      .dm-actions { justify-content: flex-start; }
+      .rhead { grid-template-columns: auto 1fr; } .rbadges { grid-column: 1 / -1; justify-content: flex-start; }
+    }
     /* ================= Claymorphism theme ================= */
     :root {
       --paper: #ECEEF7;
@@ -438,7 +481,7 @@
 
   <script type="module">
     import { app, auth } from "./firebase-config.js";
-    import { onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+    import { onAuthStateChanged, signOut, updateProfile, sendEmailVerification } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
     import {
       getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, onSnapshot,
       serverTimestamp, writeBatch
@@ -1192,7 +1235,230 @@
 
     // ---------- placeholders ----------
     function soon(title, text) { view(`<div class="soon"><h1>${title}</h1><p>${text}</p></div>`); }
-    function radar() { soon("Radar", "Radar is being set up for your workspace and will appear here soon."); }
+
+    // ---------- Radar ----------
+    const RV = { searchId: null, query: "", location: "", results: [], selected: new Set(), enabled: null, quota: null, history: [] };
+    const REV_OPTS = [[1e6, "$1M"], [5e6, "$5M"], [10e6, "$10M"], [25e6, "$25M"], [50e6, "$50M"], [100e6, "$100M"], [250e6, "$250M"], [1e9, "$1B"]];
+    // display +919811122233 as +91 98111 22233, +971501234567 as +971 50 123 4567
+    const fmtPhone = (e) => { const m = /^\+91(\d{5})(\d{5})$/.exec(e) || /^\+971(\d{2})(\d{3})(\d{4})$/.exec(e) || /^\+1(\d{3})(\d{3})(\d{4})$/.exec(e);
+      return m ? `${e.startsWith("+91") ? "+91" : e.startsWith("+971") ? "+971" : "+1"} ${m.slice(1).join(" ")}` : e; };
+    const lsGet = (k, d = "") => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+    const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+    const money = (n) => n >= 1e9 ? `US$${+(n / 1e9).toFixed(1)}B` : `US$${+(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M`;
+    const waLink = (e164) => `https://wa.me/${e164.replace(/\D/g, "")}`;
+
+    async function radar() {
+      view(`
+        <div class="head"><div><h1>Radar</h1><p class="sub-head">Find decision-makers at companies that match your target, then add them to Prospects.</p></div></div>
+        <div id="radarGate"></div>
+        <form class="card-form radar-form" id="radarForm" novalidate>
+          <div class="radar-grid">
+            <div class="f"><label for="r_q">Companies to find</label><input id="r_q" placeholder="e.g. logistics companies, dental clinics, CA firms" value="${esc(RV.query)}"></div>
+            <div class="f"><label for="r_loc">Location</label><input id="r_loc" placeholder="e.g. Gurugram, Dubai, Texas" value="${esc(RV.location)}"></div>
+            <div class="f"><label for="r_n">How many</label><select id="r_n"><option>20</option><option>40</option><option>60</option></select></div>
+            <div class="f"><label>Target revenue</label><div class="rev-pair">
+              <select id="r_min" aria-label="Minimum revenue">${REV_OPTS.map(([v, l]) => `<option value="${v}" ${v === +lsGet("radarMin", 5e6) ? "selected" : ""}>${l}</option>`).join("")}</select><span class="muted">to</span>
+              <select id="r_max" aria-label="Maximum revenue">${REV_OPTS.map(([v, l]) => `<option value="${v}" ${v === +lsGet("radarMax", 50e6) ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>
+            <div class="f" style="grid-column:1/-1"><label for="r_offer">What you offer <span style="font-weight:400;color:var(--slate)">(Claude uses this to suggest an outreach angle for each company)</span></label>
+              <input id="r_offer" placeholder="e.g. Lead generation and performance marketing for B2B companies" value="${esc(lsGet("radarOffer"))}"></div>
+          </div>
+          <div class="actions"><button class="btn primary" type="submit" id="r_go">Search</button><span class="progress" id="r_quota"></span><span class="msg" id="r_msg" role="status"></span></div>
+        </form>
+        <div class="recent-searches" id="r_recent"></div>
+        <div id="r_results"></div>`);
+
+      $("radarForm").onsubmit = (e) => { e.preventDefault(); runRadarSearch(); };
+      ["r_min", "r_max"].forEach((id) => $(id).addEventListener("change", () => { lsSet("radarMin", $("r_min").value); lsSet("radarMax", $("r_max").value); paintRadar(); }));
+      $("r_offer").addEventListener("change", () => lsSet("radarOffer", $("r_offer").value.trim()));
+      if (RV.results.length) paintRadar();
+
+      try {
+        const { data } = await call("radarHistory")();
+        Object.assign(RV, { enabled: data.enabled, quota: data.quota, history: data.searches, team: data.team });
+      } catch { RV.enabled = null; }
+      if (currentPath !== "radar") return;
+      paintQuota(); paintHistory();
+      if (RV.enabled === false) {
+        $("radarGate").innerHTML = `<div class="banner" role="status">Radar isn't switched on yet. ${isTeamUser() ? `Add the Google Maps key in <a href="#/settings">Settings → Integrations</a>.` : "Your Chalanas administrator needs to finish setting it up."}</div>`;
+        $("r_go").disabled = true;
+      }
+    }
+    const isTeamUser = () => RV.team === true;
+
+    function paintQuota() {
+      if (!RV.quota || !$("r_quota")) return;
+      const q = RV.quota;
+      $("r_quota").textContent = `Today: ${q.searches.cap - q.searches.used} of ${q.searches.cap} searches and ${q.investigations.cap - q.investigations.used} of ${q.investigations.cap} investigations left`;
+    }
+    function paintHistory() {
+      const box = $("r_recent"); if (!box) return;
+      if (!RV.history.length) { box.innerHTML = ""; return; }
+      box.innerHTML = `<span>Recent searches:</span>` + RV.history.slice(0, 8).map((h) =>
+        `<button class="chip" data-search="${h.id}" title="${h.investigated} of ${h.count} investigated">${esc(h.query)} · ${esc(h.location)} (${h.count})</button>`).join("");
+      box.querySelectorAll("[data-search]").forEach((b) => (b.onclick = async () => {
+        b.disabled = true;
+        try {
+          const { data } = await call("radarLoad")({ searchId: b.dataset.search });
+          Object.assign(RV, { searchId: data.searchId, query: data.query, location: data.location, results: data.results, selected: new Set() });
+          $("r_q").value = data.query; $("r_loc").value = data.location; paintRadar();
+        } catch (err) { toast(err.message || "Couldn't open that search."); }
+        b.disabled = false;
+      }));
+    }
+
+    async function runRadarSearch() {
+      const q = $("r_q").value.trim(), loc = $("r_loc").value.trim();
+      const m = $("r_msg"); const say = (t, ok = false) => { m.textContent = t; m.className = "msg " + (t ? (ok ? "ok" : "err") : ""); };
+      if (!q) { say("Describe the companies to find."); return $("r_q").focus(); }
+      if (!loc) { say("Add a location."); return $("r_loc").focus(); }
+      $("r_go").disabled = true; say("Searching Google Maps…", true);
+      try {
+        const { data } = await call("radarSearch")({ query: q, location: loc, limit: Number($("r_n").value) });
+        Object.assign(RV, { searchId: data.searchId, query: q, location: loc, results: data.results, selected: new Set() });
+        if (RV.quota) RV.quota.searches = data.quota.searches;
+        RV.history.unshift({ id: data.searchId, query: q, location: loc, count: data.results.length, investigated: 0 });
+        say(""); paintQuota(); paintHistory(); paintRadar();
+      } catch (err) { say(err.message || "The search didn't work. Try again."); }
+      $("r_go").disabled = false;
+    }
+
+    function inTarget(r) {
+      if (!r.revenue) return null;
+      const min = +$("r_min").value, max = +$("r_max").value;
+      return r.revenue.max >= min && r.revenue.min <= max;
+    }
+    function fitClass(n) { return n >= 70 ? "fit-hi" : n >= 40 ? "fit-mid" : "fit-lo"; }
+
+    function paintRadar() {
+      const box = $("r_results"); if (!box) return;
+      if (!RV.results.length) { box.innerHTML = RV.searchId ? `<div class="table-wrap"><div class="empty"><strong>No companies found</strong>Try a broader description or a larger area.</div></div>` : ""; return; }
+      const hideCrm = lsGet("radarHideCrm", "1") === "1", onlyTarget = lsGet("radarOnlyTarget") === "1", onlyDM = lsGet("radarOnlyDM") === "1";
+      const sort = lsGet("radarSort", "fit");
+      let rows = RV.results.filter((r) => (!hideCrm || !r.existingCompanyId) && (!onlyTarget || inTarget(r) === true) && (!onlyDM || (r.decisionMakers || []).some((d) => d.email || d.phone)));
+      rows = rows.slice().sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : (b.fitScore ?? -1) - (a.fitScore ?? -1));
+      const investigated = RV.results.filter((r) => r.investigated).length;
+      const sel = [...RV.selected].filter((id) => rows.some((r) => r.placeId === id));
+
+      box.innerHTML = `
+        <div class="rtools">
+          <label class="check-row"><input type="checkbox" id="r_all" ${sel.length && sel.length === rows.length ? "checked" : ""}> Select all (${rows.length})</label>
+          <button class="btn" id="r_inv" ${sel.length ? "" : "disabled"}>Investigate selected${sel.length ? ` (${sel.length})` : ""}</button>
+          ${isAdmin() ? `<button class="btn primary" id="r_add" ${sel.length ? "" : "disabled"}>Add to Prospects${sel.length ? ` (${sel.length})` : ""}</button>` : ""}
+          <span class="progress" id="r_prog">${investigated} of ${RV.results.length} investigated</span>
+        </div>
+        <div class="rtools">
+          <label class="check-row"><input type="checkbox" data-pref="radarHideCrm" ${hideCrm ? "checked" : ""}> Hide companies already in your CRM</label>
+          <label class="check-row"><input type="checkbox" data-pref="radarOnlyTarget" ${onlyTarget ? "checked" : ""}> Only estimated ${money(+$("r_min").value)}–${money(+$("r_max").value)}</label>
+          <label class="check-row"><input type="checkbox" data-pref="radarOnlyDM" ${onlyDM ? "checked" : ""}> Only with a decision-maker contact</label>
+          <label class="check-row">Sort <select id="r_sort" style="height:34px;border:0;border-radius:10px;padding:0 8px;background:var(--paper);box-shadow:var(--clay-press)"><option value="fit" ${sort === "fit" ? "selected" : ""}>Best fit</option><option value="name" ${sort === "name" ? "selected" : ""}>Name</option></select></label>
+        </div>
+        ${rows.length ? `<ul class="rlist">${rows.map(radarCard).join("")}</ul>` : `<div class="table-wrap"><div class="empty"><strong>Nothing matches these filters</strong>Clear a filter to see more companies.</div></div>`}`;
+
+      box.querySelectorAll("[data-pref]").forEach((c) => (c.onchange = () => { lsSet(c.dataset.pref, c.checked ? "1" : "0"); paintRadar(); }));
+      $("r_sort").onchange = (e) => { lsSet("radarSort", e.target.value); paintRadar(); };
+      $("r_all").onchange = (e) => { rows.forEach((r) => (e.target.checked ? RV.selected.add(r.placeId) : RV.selected.delete(r.placeId))); paintRadar(); };
+      box.querySelectorAll("[data-pick]").forEach((c) => (c.onchange = () => { c.checked ? RV.selected.add(c.dataset.pick) : RV.selected.delete(c.dataset.pick); paintRadar(); }));
+      box.querySelectorAll("[data-inv]").forEach((b) => (b.onclick = () => investigate([b.dataset.inv])));
+      $("r_inv").onclick = () => investigate(sel);
+      $("r_add")?.addEventListener("click", () => addToProspects(sel));
+    }
+
+    function radarCard(r) {
+      const crm = r.existingCompanyId ? `<span class="badge crm">In your CRM</span>` : "";
+      const fit = r.fitScore != null ? `<span class="badge ${fitClass(r.fitScore)}" title="${esc(r.fitReason)}">Fit ${r.fitScore}</span>` : "";
+      const rev = r.revenue ? `<span class="badge rev" title="${esc(r.revenue.basis)}">~${money(r.revenue.min)}–${money(r.revenue.max)} · AI estimate, ${r.revenue.confidence} confidence</span>` : "";
+      const head = `
+        <div class="rhead">
+          <input type="checkbox" data-pick="${r.placeId}" ${RV.selected.has(r.placeId) ? "checked" : ""} aria-label="Select ${esc(r.name)}">
+          <div><div class="rname">${r.website ? `<a href="${esc(r.website)}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)}</div>
+            <div class="rsub">${esc([r.category, [r.city, r.country].filter(Boolean).join(", ")].filter(Boolean).join(" · "))}${r.rating ? ` · ★ ${r.rating} (${nf.format(r.reviews)})` : ""}${r.phone ? ` · ${esc(r.phone)}` : ""}</div></div>
+          <div class="rbadges">${crm}${fit}${rev}${r.investigated ? "" : `<button class="mini" data-inv="${r.placeId}">Investigate</button>`}</div>
+        </div>`;
+      if (!r.investigated) return `<li class="rcard ${r.existingCompanyId ? "in-crm" : ""}">${head}</li>`;
+
+      const dms = (r.decisionMakers || []).map((d) => `
+        <div class="dm"><div><strong>${esc(d.name)}</strong><small>${esc(d.title)}</small></div>
+          <div>${d.email ? `${esc(d.email)}<span class="src ${d.emailSource === "published" ? "" : "guess"}" title="${esc(d.emailSource)}">${d.emailSource === "published" ? "Published" : "Pattern-based"}</span>` : `<span class="muted">No email found</span>`}
+            ${d.phone ? `<br><span>${esc(fmtPhone(d.phone))}</span>${d.mobile ? `<span class="src">Mobile</span>` : ""}` : ""}</div>
+          <div class="dm-actions">${d.phone ? `<a class="mini" href="tel:${esc(d.phone)}">Call</a>` : ""}${d.whatsapp ? `<a class="mini wa" href="${waLink(d.phone)}" target="_blank" rel="noopener" title="${d.whatsapp === "published" ? "WhatsApp number published on their website" : "Mobile number, likely on WhatsApp. Ask before messaging."}">WhatsApp</a>` : ""}${d.email ? `<a class="mini" href="mailto:${esc(d.email)}">Email</a>` : ""}</div>
+        </div>`).join("");
+      const phones = (r.phones || []).filter((p) => !(r.decisionMakers || []).some((d) => d.phone === p.number));
+      return `<li class="rcard ${r.existingCompanyId ? "in-crm" : ""}">${head}
+        <div class="rbody">
+          ${r.summary ? `<div>${esc(r.summary)}</div>` : ""}
+          ${r.aiError ? `<div class="rmeta">${esc(r.aiError)}</div>` : ""}
+          ${dms || (r.websiteReadable ? `<div class="rmeta">No owners or directors are named on their website.</div>` : "")}
+          ${(() => {
+            const mails = [...(r.companyEmails || []), ...(r.personalEmails || []).filter((e) => !(r.decisionMakers || []).some((d) => d.email === e))].map(esc);
+            const tels = phones.map((p) => `${esc(fmtPhone(p.number))}${p.whatsapp ? ` <a class="mini wa" style="height:24px;padding:0 8px" href="${waLink(p.number)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}`);
+            const parts = [...mails, ...tels];
+            return parts.length ? `<div class="rmeta"><b>Company contacts:</b> ${parts.join(" · ")}</div>` : "";
+          })()}
+          ${r.employees ? `<div class="rmeta"><b>Team size:</b> about ${nf.format(r.employees.min)}–${nf.format(r.employees.max)} people (AI estimate)</div>` : ""}
+          ${r.outreachAngle ? `<div class="angle"><b>Outreach angle:</b> ${esc(r.outreachAngle)}</div>` : ""}
+        </div></li>`;
+    }
+
+    async function investigate(ids) {
+      ids = ids.filter((id) => RV.results.some((r) => r.placeId === id && !r.investigated));
+      if (!ids.length) { toast("Those companies are already investigated."); return; }
+      const prog = () => $("r_prog");
+      let done = 0;
+      document.querySelectorAll("#r_inv, [data-inv]").forEach((b) => (b.disabled = true));
+      for (let i = 0; i < ids.length; i += 5) {
+        if (prog()) prog().textContent = `Investigating ${done + 1}–${Math.min(done + 5, ids.length)} of ${ids.length}… reading websites and analysing`;
+        try {
+          const { data } = await call("radarInvestigate")({ searchId: RV.searchId, placeIds: ids.slice(i, i + 5), offer: lsGet("radarOffer"), revenueMin: +$("r_min").value, revenueMax: +$("r_max").value });
+          data.results.forEach((u) => { const k = RV.results.findIndex((r) => r.placeId === u.placeId); if (k > -1) RV.results[k] = u; });
+          RV.quota = data.quota; paintQuota();
+          done += Math.min(5, ids.length - i);
+        } catch (err) {
+          toast(err.message || "Investigation stopped."); break;
+        }
+      }
+      if (currentPath === "radar") paintRadar();
+      if (done) toast(`${done} ${done === 1 ? "company" : "companies"} investigated`);
+    }
+
+    async function addToProspects(ids) {
+      if (!isAdmin()) return;
+      const picks = RV.results.filter((r) => ids.includes(r.placeId));
+      if (!picks.length) return;
+      const byEmail = new Set(state.contacts.map((c) => (c.email || "").toLowerCase()).filter(Boolean));
+      const byNameCo = new Set(state.contacts.map((c) => `${(c.name || "").toLowerCase()}|${c.companyId}`));
+      const b = writeBatch(db);
+      let companies = 0, contacts = 0;
+      for (const r of picks) {
+        let companyId = r.existingCompanyId, companyName = r.name;
+        if (!companyId) {
+          const ref0 = doc(col("companies")); companyId = ref0.id; companies++;
+          const notes = [r.summary, r.revenue ? `Estimated revenue ${money(r.revenue.min)}–${money(r.revenue.max)} (AI estimate, ${r.revenue.confidence} confidence: ${r.revenue.basis}).` : "",
+            r.outreachAngle ? `Outreach angle: ${r.outreachAngle}` : "", r.mapsUrl ? `Google Maps: ${r.mapsUrl}` : ""].filter(Boolean).join("\n");
+          b.set(ref0, { name: r.name, type: "prospect", industry: r.category || "", website: r.website || "", email: (r.companyEmails || [])[0] || "",
+            phone: r.phone || "", city: r.city || "", state: r.state || "", country: r.country || "", notes,
+            source: "radar", radar: { placeId: r.placeId, fitScore: r.fitScore ?? null, revenue: r.revenue || null, searchId: RV.searchId },
+            createdAt: serverTimestamp(), updatedAt: serverTimestamp(), createdBy: state.user.uid });
+        } else companyName = state.companies.find((c) => c.id === companyId)?.name || r.name;
+        for (const d of r.decisionMakers || []) {
+          const key = `${d.name.toLowerCase()}|${companyId}`;
+          if ((d.email && byEmail.has(d.email.toLowerCase())) || byNameCo.has(key)) continue;
+          byNameCo.add(key); if (d.email) byEmail.add(d.email.toLowerCase());
+          b.set(doc(col("contacts")), { name: d.name, title: d.title || "", email: d.email || "", phone: d.mobile ? "" : d.phone || "", mobile: d.mobile ? d.phone : "",
+            city: r.city || "", state: r.state || "", country: r.country || "", status: "prospect", companyId, companyName,
+            source: "radar", emailSource: d.emailSource || "", whatsapp: d.whatsapp || "",
+            createdAt: serverTimestamp(), updatedAt: serverTimestamp(), createdBy: state.user.uid });
+          contacts++;
+        }
+        r.existingCompanyId = companyId;
+      }
+      try {
+        await b.commit();
+        RV.selected.clear();
+        toast(`Added ${companies} ${companies === 1 ? "company" : "companies"} and ${contacts} ${contacts === 1 ? "contact" : "contacts"} to Prospects`);
+        paintRadar();
+      } catch (err) { console.error(err); toast("Couldn't add to Prospects. Try again."); }
+    }
+
     // ---------- Scheduler ----------
     const CAL = {
       google: { name: "Google Calendar", meet: "Add a Google Meet link", cls: "g",
@@ -1399,6 +1665,12 @@
             <div class="f"><label for="p_phone">Phone</label><input id="p_phone" type="tel" value="${esc(p.phone)}" autocomplete="tel"></div>
             <div class="f"><label for="p_email">Email</label><input id="p_email" value="${esc(state.user.email)}" readonly><p class="hint">This is the email you sign in with.</p></div>
           </div>
+          <div class="status-line" style="margin:18px 0 0" id="signinCheck">
+            <span class="dot ${state.user.emailVerified ? "on" : ""}"></span>
+            <span>Signed in with ${state.user.providerData.map((p) => p.providerId === "google.com" ? "Google" : p.providerId === "password" ? "email and password" : p.providerId).join(" and ") || "unknown"} ·
+              Email ${state.user.emailVerified ? "verified" : "<b>not verified</b>"}</span>
+            ${state.user.emailVerified ? "" : `<button class="btn" type="button" id="verifyEmail" style="margin-left:auto;height:36px">Verify my email</button>`}
+          </div>
           <div class="actions"><button class="btn primary" type="submit">Save profile</button><span class="msg" id="pMsg" role="status"></span></div>
         </form>
         <section class="card-form" aria-labelledby="calTitle" style="max-width:1000px">
@@ -1409,6 +1681,18 @@
         </section>`);
       call("calendarStatus")().then(({ data }) => { calStatus = data; if (currentPath === "profile") paintConnections(); })
         .catch(() => { if ($("conns")) $("conns").innerHTML = `<p class="msg err">Calendars couldn't load. Refresh to try again.</p>`; });
+      $("verifyEmail")?.addEventListener("click", async (e) => {
+        e.target.disabled = true;
+        try {
+          await sendEmailVerification(state.user, { url: `${location.origin}/dashboard.html#/profile` });
+          e.target.textContent = "Email sent";
+          $("pMsg").textContent = `We sent a link to ${state.user.email}. Open it, then sign out and sign back in.`; $("pMsg").className = "msg ok";
+        } catch (err) {
+          e.target.disabled = false;
+          $("pMsg").textContent = err.code === "auth/too-many-requests" ? "A link was sent recently. Check your inbox and spam folder." : "Couldn't send the email. Try again.";
+          $("pMsg").className = "msg err";
+        }
+      });
       $("profileForm").onsubmit = async (e) => {
         e.preventDefault();
         const data = { displayName: $("p_name").value.trim(), title: $("p_title").value.trim(), company: $("p_company").value.trim(), phone: $("p_phone").value.trim() };
@@ -1461,6 +1745,7 @@
       let d;
       try { d = (await call("integrationsGet")()).data; } catch { return; }
       if (!d.allowed || !$("intCard")) return;
+      window.__chalanasTeam = true;
       $("intCard").hidden = false;
       const redirect = `${location.origin.includes("chalanas") ? location.origin : "https://chalanas.in"}/oauth/callback`;
       const status = (ok, text) => `<div class="status-line"><span class="dot ${ok ? "on" : ""}"></span>${text}</div>`;
@@ -1492,13 +1777,20 @@
           <div class="actions"><button class="btn primary" type="submit">Save Brevo key</button>${d.brevo.hasKey ? `<button class="btn danger" type="button" data-clear>Remove</button>` : ""}<span class="msg" role="status"></span></div>
         </form>
 
+        <form class="int" data-section="maps" novalidate>
+          <h3 class="int-h">Google Maps (Radar)</h3>
+          ${status(d.maps.hasKey, d.maps.hasKey ? `Connected with key ending ${esc(d.maps.keyEnding)}. Radar is on for every workspace.` : "Not connected. Radar is switched off.")}
+          <div class="f"><label for="maps_key">API key</label><input id="maps_key" name="apiKey" type="password" placeholder="${d.maps.hasKey ? "Paste a new key to replace it" : "AIza…"}" autocomplete="off" spellcheck="false"><p class="hint">In Google Cloud: enable "Places API (New)", then create an API key restricted to that API only. Searches are billed to the Chalanas Google Cloud account.</p></div>
+          <div class="actions"><button class="btn primary" type="submit">Save Maps key</button>${d.maps.hasKey ? `<button class="btn danger" type="button" data-clear>Remove</button>` : ""}<span class="msg" role="status"></span></div>
+        </form>
+
         <div class="f" style="margin-top:22px"><label for="redir">Redirect URI for Google and Microsoft</label>
           <div style="display:flex;gap:10px"><input id="redir" value="${esc(redirect)}" readonly><button class="btn" type="button" id="copyRedir">Copy</button></div>
           <p class="hint">Paste this exactly into the Google OAuth client and the Microsoft app registration.</p></div>
         ${d.updatedBy ? `<p class="hint" style="margin-top:14px">Last changed by ${esc(d.updatedBy)}${d.updatedAt ? " on " + new Date(d.updatedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : ""}.</p>` : ""}`;
 
       $("copyRedir").onclick = async () => { try { await navigator.clipboard.writeText($("redir").value); toast("Redirect URI copied"); } catch { $("redir").select(); } };
-      const names = { google: "Google Calendar", microsoft: "Microsoft 365", brevo: "Brevo" };
+      const names = { google: "Google Calendar", microsoft: "Microsoft 365", brevo: "Brevo", maps: "Google Maps" };
       document.querySelectorAll("form.int").forEach((form) => {
         const section = form.dataset.section, m = form.querySelector(".msg"), btn = form.querySelector("button[type=submit]");
         const say = (t, ok = false) => { m.textContent = t; m.className = "msg " + (t ? (ok ? "ok" : "err") : ""); };
@@ -1507,7 +1799,7 @@
           e.preventDefault();
           const data = { section };
           form.querySelectorAll("input[name]").forEach((i) => (data[i.name] = i.value.trim()));
-          btn.disabled = true; say(section === "brevo" ? "Checking the key with Brevo…" : "Saving…", true);
+          btn.disabled = true; say(section === "brevo" ? "Checking the key with Brevo…" : section === "maps" ? "Checking the key with Google…" : "Saving…", true);
           try { await call("integrationsSave")(data); toast(`${names[section]} settings saved`); loadIntegrations(); }
           catch (err) { say(err.message || "Couldn't save."); btn.disabled = false; }
         };

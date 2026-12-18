@@ -21,6 +21,7 @@ exports.integrationsGet = onCall({ region: REGION, secrets: [ENC_SECRET] }, asyn
     google: { clientId: i.googleClientId, hasSecret: Boolean(i.googleClientSecret), secretEnding: tail(i.googleClientSecret) },
     microsoft: { clientId: i.msClientId, hasSecret: Boolean(i.msClientSecret), secretEnding: tail(i.msClientSecret) },
     brevo: { hasKey: Boolean(i.brevoApiKey), keyEnding: tail(i.brevoApiKey) },
+    maps: { hasKey: Boolean(i.googleMapsApiKey), keyEnding: tail(i.googleMapsApiKey) },
     updatedBy: d.updatedBy || "",
     updatedAt: d.updatedAt?.toDate().toISOString() || null,
   };
@@ -74,6 +75,27 @@ exports.integrationsSave = onCall({ region: REGION, secrets: [ENC_SECRET] }, asy
       }
       if (!r.ok) throw new HttpsError("unavailable", "Couldn't reach Brevo to check the key. Try again.");
       patch.brevoApiKey = encrypt(key, "integrations");
+    }
+  } else if (section === "maps") {
+    if (request.data.clear) patch.googleMapsApiKey = FieldValue.delete();
+    else {
+      const key = clean(request.data.apiKey);
+      if (!/^AIza[\w-]{30,}$/.test(key)) throw new HttpsError("invalid-argument", "A Google Maps API key starts with AIza.");
+      const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
+        method: "POST",
+        headers: { "content-type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "places.id" },
+        body: JSON.stringify({ textQuery: "business in Gurugram", pageSize: 1 }),
+      });
+      if (!r.ok) {
+        const b = await r.json().catch(() => ({}));
+        const m = b.error?.message || "";
+        throw new HttpsError("failed-precondition", /not been used|disabled|SERVICE_DISABLED/i.test(m)
+          ? "The key works but the Places API (New) isn't enabled for it. Enable it in Google Cloud, then try again."
+          : /referer|referrer|ip address|restricted/i.test(m)
+            ? "This key is restricted to websites or IP addresses. Use a key restricted to the Places API (New) only."
+            : "Google rejected this Maps key. Check it was copied in full.");
+      }
+      patch.googleMapsApiKey = encrypt(key, "integrations");
     }
   } else {
     throw new HttpsError("invalid-argument", "Unknown integration.");

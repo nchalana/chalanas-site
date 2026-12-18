@@ -50,6 +50,7 @@ async function integrations({ fresh = false } = {}) {
     msClientId: d.msClientId || "",
     msClientSecret: open("msClientSecret"),
     brevoApiKey: open("brevoApiKey"),
+    googleMapsApiKey: open("googleMapsApiKey"),
   };
   cache = { at: Date.now(), value };
   return value;

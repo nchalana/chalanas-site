@@ -31,6 +31,8 @@ service cloud.firestore {
       match /contacts/{id}  { allow read: if isMember(wid); allow write: if isAdmin(wid); }
       // meetings booked from the Scheduler: written by Cloud Functions, readable by members
       match /meetings/{id}  { allow read: if isMember(wid); }
+      // Radar searches: written by Cloud Functions, readable by members
+      match /radarSearches/{id} { allow read: if isMember(wid); }
 
       // workspaces/{wid}/private/** (e.g. the encrypted Claude API key) has no rule, so browsers can't touch it.
     }

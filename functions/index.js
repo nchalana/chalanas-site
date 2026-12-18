@@ -335,3 +335,6 @@ Object.assign(exports, require("./calendar"));
 
 // ---------- Settings → Integrations (Chalanas team) ----------
 Object.assign(exports, require("./platform"));
+
+// ---------- Radar ----------
+Object.assign(exports, require("./radar"));
