@@ -204,6 +204,27 @@
     .reveal:hover { color: var(--ink); }
     #password { padding-right: 64px; }
 
+    .consent {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      margin: 2px 0 18px;
+      font-size: 14px;
+      font-weight: 400;
+      color: var(--slate);
+      cursor: pointer;
+    }
+    .consent[hidden] { display: none; }
+    .consent input {
+      flex: none;
+      width: 18px;
+      height: 18px;
+      margin: 1px 0 0;
+      padding: 0;
+      accent-color: var(--ink);
+      cursor: pointer;
+    }
+
     .primary {
       position: relative;
       width: 100%;
@@ -321,6 +342,11 @@
             </div>
           </div>
 
+          <label class="consent" id="consentField" hidden>
+            <input id="newsletter" type="checkbox">
+            <span>Send me the Chalanas newsletter. You can unsubscribe at any time.</span>
+          </label>
+
           <button class="primary" id="submit" type="submit">Sign in</button>
           <p class="msg" id="msg" role="status" aria-live="polite"></p>
         </form>
@@ -429,11 +455,14 @@
   </script>
 
   <script type="module">
-    import { auth } from "./firebase-config.js";
+    import { app, auth } from "./firebase-config.js";
+    import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-functions.js";
     import {
       signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile,
-      sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup, onAuthStateChanged
+      sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, getAdditionalUserInfo
     } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+
+    const subscribeNewsletter = httpsCallable(getFunctions(app, "asia-south1"), "subscribeNewsletter");
 
     const $ = (id) => document.getElementById(id);
     const els = {
@@ -441,7 +470,8 @@
       nameField: $("nameField"), passwordField: $("passwordField"),
       name: $("name"), email: $("email"), password: $("password"),
       submit: $("submit"), msg: $("msg"), forgot: $("forgot"), reveal: $("reveal"),
-      switchText: $("switchText"), switchBtn: $("switch")
+      switchText: $("switchText"), switchBtn: $("switch"),
+      consentField: $("consentField"), newsletter: $("newsletter")
     };
 
     const MODES = {
@@ -479,6 +509,7 @@
       els.passwordField.hidden = !m.password;
       els.googleBlock.hidden = !m.google;
       els.forgot.hidden = !m.forgot;
+      els.consentField.hidden = mode !== "signup";
       els.password.autocomplete = m.autocomplete;
       document.title = `${m.title} | Chalanas`;
       clearMsg();
@@ -519,8 +550,19 @@
       if (field) els[field].setAttribute("aria-invalid", "true");
     }
 
-    // Already signed in? Go to the dashboard.
-    onAuthStateChanged(auth, (user) => { if (user) location.replace("/dashboard.html"); });
+    // Already signed in? Go to the dashboard (unless a new account is still being set up).
+    let settingUp = false;
+    const toDashboard = () => location.replace("/dashboard.html");
+    onAuthStateChanged(auth, (user) => { if (user && !settingUp) toDashboard(); });
+
+    // Add new users who ticked the box to the Brevo newsletter list.
+    async function finishSignup(name) {
+      if (els.newsletter.checked) {
+        try { await subscribeNewsletter({ name }); }
+        catch (err) { console.warn("Newsletter sign-up failed:", err); }
+      }
+      toDashboard();
+    }
 
     els.switchBtn.onclick = () => setMode(MODES[mode].next);
     els.forgot.onclick = () => setMode("reset");
@@ -549,21 +591,31 @@
         if (mode === "signin") {
           await signInWithEmailAndPassword(auth, email, password);
         } else if (mode === "signup") {
+          settingUp = true;
           const { user } = await createUserWithEmailAndPassword(auth, email, password);
           const name = els.name.value.trim();
           if (name) await updateProfile(user, { displayName: name });
+          return finishSignup(name);
         } else {
           await sendPasswordResetEmail(auth, email);
           show(`Reset link sent to ${email}. Check your inbox and spam folder.`, true);
         }
-      } catch (err) { fail(err); }
+      } catch (err) { settingUp = false; fail(err); }
       busy(false);
     };
 
     $("google").onclick = async () => {
       clearMsg();
-      try { await signInWithPopup(auth, new GoogleAuthProvider()); }
-      catch (err) { fail(err); }
+      const signingUp = mode === "signup";
+      settingUp = signingUp;
+      try {
+        const result = await signInWithPopup(auth, new GoogleAuthProvider());
+        if (signingUp) {
+          const isNew = getAdditionalUserInfo(result)?.isNewUser;
+          if (isNew) return finishSignup(result.user.displayName || "");
+          toDashboard();
+        }
+      } catch (err) { settingUp = false; fail(err); }
     };
   </script>
 </body>

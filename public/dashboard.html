@@ -3,50 +3,853 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dashboard | Chalanas</title>
+  <meta name="robots" content="noindex">
+  <title>Chalanas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap" rel="stylesheet">
   <style>
-    body {
-      margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      background: #f4f5f7; color: #1f2328;
+    :root {
+      --ink: #18214A; --ink-soft: #2A3570; --ink-deep: #121938;
+      --paper: #F2F3F7; --marigold: #E9A31B; --slate: #5A6378; --line: #D3D8E4;
+      --white: #fff; --danger: #B42318; --ok: #17703A;
+      --client: #17703A; --client-bg: #E3F3E8; --prospect: #8A5A00; --prospect-bg: #FCF0D4;
+      --font: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --side: 248px;
     }
-    header {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 16px 24px; background: #fff; border-bottom: 1px solid #d0d7de;
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body { font-family: var(--font); font-size: 15px; line-height: 1.5; color: var(--ink); background: var(--paper); -webkit-font-smoothing: antialiased; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    [hidden] { display: none !important; }
+
+    /* ---------- shell ---------- */
+    .shell { display: grid; grid-template-columns: var(--side) 1fr; min-height: 100vh; }
+    .side { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--ink); color: var(--white); padding: 20px 14px; display: flex; flex-direction: column; }
+    .brand { display: block; padding: 4px 10px 22px; font-size: 24px; font-weight: 760; font-variation-settings: "wdth" 80; letter-spacing: -0.02em; color: inherit; text-decoration: none; }
+    .brand::after { content: ""; display: block; width: 26px; height: 3px; margin-top: 4px; background: var(--marigold); border-radius: 2px; }
+    .nav { list-style: none; margin: 0; padding: 0; }
+    .nav a {
+      display: flex; align-items: center; gap: 11px; padding: 9px 10px; margin: 1px 0; border-radius: 9px;
+      color: rgba(255,255,255,.78); text-decoration: none; font-weight: 500;
     }
-    header strong { font-size: 18px; }
-    button {
-      padding: 8px 14px; border: 1px solid #d0d7de; border-radius: 8px;
-      background: #fff; cursor: pointer; font-size: 14px;
+    .nav a:hover { background: rgba(255,255,255,.07); color: var(--white); }
+    .nav a[aria-current="page"] { background: rgba(255,255,255,.12); color: var(--white); box-shadow: inset 3px 0 0 var(--marigold); }
+    .nav svg { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .nav .sub { list-style: none; margin: 0 0 4px; padding: 0 0 0 29px; }
+    .nav .sub a { padding: 6px 10px; font-size: 14px; }
+    .nav .count { margin-left: auto; font-size: 12px; color: rgba(255,255,255,.5); }
+    .side-foot { margin-top: auto; padding: 16px 10px 0; font-size: 12px; color: rgba(255,255,255,.45); }
+
+    .top {
+      position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 14px;
+      height: 64px; padding: 0 28px; background: rgba(242,243,247,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
     }
-    main { max-width: 720px; margin: 40px auto; padding: 0 24px; }
-    #app { display: none; }
+    .top .menu-btn { display: none; }
+    .shell > div { min-width: 0; }
+    main:focus { outline: none; }
+    .search { flex: 1; max-width: 420px; position: relative; }
+    .search input { width: 100%; height: 40px; padding: 0 12px 0 36px; background: var(--white); border: 1px solid var(--line); border-radius: 10px; }
+    .search svg { position: absolute; left: 11px; top: 11px; width: 18px; height: 18px; stroke: var(--slate); fill: none; stroke-width: 1.8; }
+    .profile { margin-left: auto; position: relative; }
+    .profile-btn { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px 0 4px; background: none; border: 0; border-radius: 22px; cursor: pointer; }
+    .profile-btn:hover { background: rgba(24,33,74,.06); }
+    .avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--ink); color: var(--white); display: grid; place-items: center; font-weight: 650; font-size: 14px; overflow: hidden; flex: none; }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .profile-name { font-weight: 600; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .menu {
+      position: absolute; right: 0; top: 52px; width: 260px; background: var(--white); border: 1px solid var(--line); border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(24,33,74,.14); padding: 6px; z-index: 30;
+    }
+    .menu .who { padding: 10px 12px 12px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+    .menu .who strong { display: block; }
+    .menu .who span { font-size: 13px; color: var(--slate); word-break: break-all; }
+    .menu a, .menu button { display: block; width: 100%; text-align: left; padding: 9px 12px; border-radius: 8px; background: none; border: 0; cursor: pointer; text-decoration: none; color: var(--ink); }
+    .menu a:hover, .menu button:hover { background: var(--paper); }
+
+    main { padding: 32px 28px 80px; max-width: 1280px; }
+    .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+    h1 { margin: 0; font-size: 30px; font-weight: 700; font-variation-settings: "wdth" 88; letter-spacing: -0.02em; line-height: 1.15; }
+    .sub-head { margin: 4px 0 0; color: var(--slate); }
+    h2 { margin: 0 0 12px; font-size: 18px; font-weight: 660; }
+
+    /* ---------- controls ---------- */
+    .btn { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--white); font-weight: 600; cursor: pointer; text-decoration: none; color: var(--ink); white-space: nowrap; }
+    .btn:hover { border-color: var(--slate); }
+    .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--white); }
+    .btn.primary:hover { background: var(--ink-soft); }
+    .btn.danger { color: var(--danger); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--marigold); outline-offset: 2px; }
+
+    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+    .toolbar input, .toolbar select { height: 38px; padding: 0 12px; background: var(--white); border: 1px solid var(--line); border-radius: 9px; }
+    .toolbar input { min-width: 240px; }
+    .toolbar .meta { margin-left: auto; color: var(--slate); font-size: 14px; }
+
+    .table-wrap { background: var(--white); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
+    table.data { width: 100%; border-collapse: collapse; }
+    .data th { text-align: left; font-size: 13px; font-weight: 600; color: var(--slate); padding: 11px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; background: #FAFBFD; }
+    .data td { padding: 12px 14px; border-bottom: 1px solid #E8EBF2; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+    .data tbody tr { cursor: pointer; }
+    .data tbody tr:hover { background: #F7F8FB; }
+    .data tbody tr:last-child td { border-bottom: 0; }
+    .data .name { font-weight: 600; }
+    .muted { color: var(--slate); }
+    .tag { display: inline-block; padding: 2px 9px; border-radius: 20px; font-size: 12.5px; font-weight: 600; }
+    .tag.client { color: var(--client); background: var(--client-bg); }
+    .tag.prospect { color: var(--prospect); background: var(--prospect-bg); }
+
+    .empty { padding: 56px 24px; text-align: center; color: var(--slate); }
+    .empty strong { display: block; color: var(--ink); font-size: 17px; margin-bottom: 4px; }
+    .empty .btn { margin-top: 16px; }
+
+    /* ---------- home / reports ---------- */
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 28px; }
+    .stat { background: var(--white); padding: 18px 20px; text-decoration: none; color: inherit; }
+    a.stat:hover { background: #FAFBFD; }
+    .stat strong { display: block; font-size: 34px; font-weight: 720; font-variation-settings: "wdth" 80; line-height: 1.05; letter-spacing: -0.02em; }
+    .stat span { color: var(--slate); font-size: 14px; }
+    .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    .panel { background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+    .bars { list-style: none; margin: 0; padding: 0; }
+    .bars li { display: grid; grid-template-columns: 140px 1fr 44px; gap: 12px; align-items: center; padding: 6px 0; font-size: 14px; }
+    .bars .bar { height: 10px; background: var(--paper); border-radius: 5px; overflow: hidden; }
+    .bars .bar i { display: block; height: 100%; background: var(--ink); border-radius: 5px; }
+    .bars .n { text-align: right; color: var(--slate); }
+    .bars .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .recent { list-style: none; margin: 0; padding: 0; }
+    .recent li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid #E8EBF2; }
+    .recent li:last-child { border-bottom: 0; }
+    .recent a { color: var(--ink); text-decoration: none; font-weight: 600; }
+
+    /* ---------- forms / drawer ---------- */
+    .scrim { position: fixed; inset: 0; background: rgba(18,25,56,.32); z-index: 40; }
+    .drawer {
+      position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100%); background: var(--white); z-index: 50;
+      display: flex; flex-direction: column; box-shadow: -12px 0 40px rgba(18,25,56,.18);
+      transform: translateX(0); transition: transform .2s ease;
+    }
+    .drawer header { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px; border-bottom: 1px solid var(--line); }
+    .drawer header h2 { margin: 0; font-size: 20px; }
+    .icon-btn { width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: none; border-radius: 8px; cursor: pointer; font-size: 22px; line-height: 1; color: var(--slate); }
+    .icon-btn:hover { background: var(--paper); color: var(--ink); }
+    .drawer form { flex: 1; overflow-y: auto; padding: 20px 24px; }
+    .drawer footer { display: flex; gap: 10px; padding: 16px 24px; border-top: 1px solid var(--line); }
+    .drawer footer .spacer { flex: 1; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 14px; }
+    .form-grid .full { grid-column: 1 / -1; }
+    .f label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    .f input, .f select, .f textarea { width: 100%; height: 42px; padding: 0 12px; background: var(--white); border: 1px solid var(--line); border-radius: 10px; }
+    .f textarea { height: auto; min-height: 96px; padding: 10px 12px; resize: vertical; }
+    .f input:focus, .f select:focus, .f textarea:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px rgba(24,33,74,.12); }
+    .f input[readonly] { background: var(--paper); color: var(--slate); }
+    .f .hint { font-size: 12.5px; color: var(--slate); margin-top: 5px; }
+    .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+    .seg label { margin: 0; }
+    .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .seg span { display: block; padding: 9px 16px; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--slate); }
+    .seg input:checked + span { background: var(--ink); color: var(--white); }
+    .seg input:focus-visible + span { outline: 3px solid var(--marigold); outline-offset: -3px; }
+    .msg { min-height: 20px; font-size: 14px; margin: 10px 0 0; }
+    .msg.err { color: var(--danger); } .msg.ok { color: var(--ok); }
+
+    .card-form { background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 24px; max-width: 760px; margin-bottom: 24px; }
+    .card-form h2 { margin-bottom: 4px; }
+    .card-form > p { margin: 0 0 18px; color: var(--slate); }
+    .card-form .actions { display: flex; gap: 10px; align-items: center; margin-top: 18px; flex-wrap: wrap; }
+    .status-line { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--paper); border-radius: 10px; margin-bottom: 16px; font-size: 14px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #AEB6C9; flex: none; }
+    .dot.on { background: var(--ok); }
+    .ai-out { white-space: pre-wrap; background: var(--paper); border-radius: 10px; padding: 14px; margin-top: 14px; font-size: 14.5px; }
+    .usage { display: flex; gap: 28px; margin: 4px 0 16px; font-size: 14px; color: var(--slate); }
+    .usage strong { color: var(--ink); font-size: 18px; display: block; }
+
+    .soon { max-width: 560px; padding: 40px 0; }
+    .soon p { color: var(--slate); }
+
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--white); padding: 11px 18px; border-radius: 10px; z-index: 60; font-size: 14px; box-shadow: 0 8px 24px rgba(18,25,56,.25); }
+
+    .boot { min-height: 100vh; display: grid; place-items: center; color: var(--slate); }
+
+    @media (max-width: 1000px) {
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .cols { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 820px) {
+      .shell { grid-template-columns: 1fr; }
+      .side { position: fixed; left: 0; top: 0; z-index: 45; width: 270px; transform: translateX(-100%); transition: transform .2s ease; }
+      .side.open { transform: none; }
+      .top .menu-btn { display: grid; }
+      .toolbar select { flex: 1 1 140px; min-width: 0; }
+      .toolbar .meta { margin-left: 0; width: 100%; }
+      .head > div:last-child { width: 100%; }
+      .stat strong { font-size: 28px; }
+      .top { padding: 0 14px; }
+      .profile-name { display: none; }
+      main { padding: 24px 16px 64px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .toolbar input { min-width: 0; flex: 1 1 100%; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   </style>
 </head>
 <body>
-  <div id="app">
-    <header>
-      <strong>Chalanas</strong>
-      <div><span id="who"></span> &nbsp; <button id="logout">Sign out</button></div>
-    </header>
-    <main>
-      <h1>Welcome<span id="name"></span></h1>
-      <p>You're signed in. Your members-only content goes here.</p>
-    </main>
+  <div class="boot" id="boot">Loading your workspace…</div>
+
+  <div class="shell" id="shell" hidden>
+    <nav class="side" id="side" aria-label="Main">
+      <a class="brand" href="#/">Chalanas</a>
+      <ul class="nav" id="nav">
+        <li><a href="#/" data-route="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a></li>
+        <li>
+          <a href="#/companies" data-route="companies"><svg viewBox="0 0 24 24"><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M8 8h3M8 12h3M8 16h3M2 21h20"/></svg>Companies<span class="count" id="cCompanies"></span></a>
+          <ul class="sub">
+            <li><a href="#/companies/clients" data-route="clients">Clients<span class="count" id="cClients"></span></a></li>
+            <li><a href="#/companies/prospects" data-route="prospects">Prospects<span class="count" id="cProspects"></span></a></li>
+          </ul>
+        </li>
+        <li><a href="#/radar" data-route="radar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1"/></svg>Radar</a></li>
+        <li><a href="#/directory" data-route="directory"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.7 2.5 3 5.2"/></svg>Directory<span class="count" id="cContacts"></span></a></li>
+        <li><a href="#/campaigns" data-route="campaigns"><svg viewBox="0 0 24 24"><path d="M3 10v4a1 1 0 0 0 1 1h3l6 4V5L7 9H4a1 1 0 0 0-1 1zM17 8.5a5 5 0 0 1 0 7M19.5 6a8.5 8.5 0 0 1 0 12"/></svg>Campaigns</a></li>
+        <li><a href="#/reports" data-route="reports"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Reports</a></li>
+        <li><a href="#/scheduler" data-route="scheduler"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3"/></svg>Scheduler</a></li>
+        <li><a href="#/settings" data-route="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</a></li>
+      </ul>
+      <div class="side-foot" id="wsName"></div>
+    </nav>
+
+    <div>
+      <div class="top">
+        <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Open menu" aria-expanded="false">☰</button>
+        <div class="search" role="search">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="globalSearch" type="search" placeholder="Search companies and contacts" aria-label="Search companies and contacts">
+        </div>
+        <div class="profile">
+          <button class="profile-btn" id="profileBtn" type="button" aria-haspopup="menu" aria-expanded="false">
+            <span class="avatar" id="avatar"></span>
+            <span class="profile-name" id="profileName"></span>
+          </button>
+          <div class="menu" id="profileMenu" role="menu" hidden>
+            <div class="who"><strong id="menuName"></strong><span id="menuEmail"></span></div>
+            <a href="#/profile" role="menuitem">My profile</a>
+            <a href="#/settings" role="menuitem">Settings</a>
+            <button type="button" role="menuitem" id="signOut">Sign out</button>
+          </div>
+        </div>
+      </div>
+      <main id="view" tabindex="-1"></main>
+    </div>
   </div>
 
-  <script type="module">
-    import { auth } from "./firebase-config.js";
-    import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+  <div class="scrim" id="scrim" hidden></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" hidden></aside>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-    // Only signed-in users see this page; everyone else goes to the login page.
-    onAuthStateChanged(auth, (user) => {
-      if (!user) { location.href = "/login.html"; return; }
-      document.getElementById("who").textContent = user.email;
-      if (user.displayName) document.getElementById("name").textContent = ", " + user.displayName;
-      document.getElementById("app").style.display = "block";
+  <script type="module">
+    import { app, auth } from "./firebase-config.js";
+    import { onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+    import {
+      getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, onSnapshot,
+      serverTimestamp, writeBatch
+    } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+    import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-functions.js";
+
+    const db = getFirestore(app);
+    const fns = getFunctions(app, "asia-south1");
+    const call = (name) => httpsCallable(fns, name, { timeout: 300000 });
+    const $ = (id) => document.getElementById(id);
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const nf = new Intl.NumberFormat("en-IN");
+
+    const state = { user: null, profile: null, wid: null, workspace: null, companies: [], contacts: [], loaded: { companies: false, contacts: false } };
+
+    // ---------- boot ----------
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) { location.replace("/login.html"); return; }
+      state.user = user;
+      try {
+        await ensureWorkspace(user);
+        listen();
+        $("boot").hidden = true;
+        $("shell").hidden = false;
+        paintProfile();
+        route();
+      } catch (err) {
+        console.error(err);
+        $("boot").textContent = "Your workspace couldn't load. Refresh the page to try again.";
+      }
     });
 
-    document.getElementById("logout").onclick = () => signOut(auth);
+    async function ensureWorkspace(user) {
+      const userRef = doc(db, "users", user.uid);
+      let snap = await getDoc(userRef);
+      if (!snap.exists()) {
+        const first = (user.displayName || "").split(" ")[0];
+        const b = writeBatch(db);
+        b.set(doc(db, "workspaces", user.uid), {
+          name: first ? `${first}'s workspace` : "My workspace",
+          ownerUid: user.uid,
+          members: { [user.uid]: "owner" },
+          createdAt: serverTimestamp(),
+        });
+        b.set(userRef, {
+          displayName: user.displayName || "", email: user.email || "", title: "", phone: "", company: "",
+          workspaceId: user.uid, createdAt: serverTimestamp(),
+        });
+        await b.commit();
+        snap = await getDoc(userRef);
+      }
+      state.profile = snap.data();
+      state.wid = state.profile.workspaceId;
+      const ws = await getDoc(doc(db, "workspaces", state.wid));
+      state.workspace = ws.data();
+    }
+
+    function listen() {
+      const sortByName = (a, b) => (a.name || "").localeCompare(b.name || "");
+      onSnapshot(collection(db, "workspaces", state.wid, "companies"), (s) => {
+        state.companies = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort(sortByName);
+        state.loaded.companies = true; refresh();
+      });
+      onSnapshot(collection(db, "workspaces", state.wid, "contacts"), (s) => {
+        state.contacts = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort(sortByName);
+        state.loaded.contacts = true; refresh();
+      });
+      onSnapshot(doc(db, "workspaces", state.wid), (s) => { state.workspace = s.data(); $("wsName").textContent = state.workspace?.name || ""; });
+    }
+
+    function refresh() {
+      const clients = state.companies.filter((c) => c.type === "client").length;
+      $("cCompanies").textContent = state.companies.length || "";
+      $("cClients").textContent = clients || "";
+      $("cProspects").textContent = (state.companies.length - clients) || "";
+      $("cContacts").textContent = state.contacts.length || "";
+      if (!$("drawer").hidden) return;   // don't redraw under an open form
+      route(true);
+    }
+
+    // ---------- profile chrome ----------
+    function initials(name, email) {
+      const src = (name || email || "?").trim();
+      const parts = src.split(/[\s@.]+/).filter(Boolean);
+      return ((parts[0]?.[0] || "") + (parts[1]?.[0] || "")).toUpperCase();
+    }
+    function paintProfile() {
+      const name = state.profile.displayName || state.user.displayName || "";
+      const email = state.user.email || "";
+      $("profileName").textContent = name || email;
+      $("menuName").textContent = name || "Your account";
+      $("menuEmail").textContent = email;
+      $("avatar").innerHTML = state.user.photoURL ? `<img src="${esc(state.user.photoURL)}" alt="" referrerpolicy="no-referrer">` : esc(initials(name, email));
+    }
+    const pm = $("profileMenu"), pb = $("profileBtn");
+    pb.onclick = (e) => { e.stopPropagation(); const open = pm.hidden; pm.hidden = !open; pb.setAttribute("aria-expanded", String(open)); };
+    document.addEventListener("click", (e) => { if (!pm.hidden && !pm.contains(e.target)) { pm.hidden = true; pb.setAttribute("aria-expanded", "false"); } });
+    pm.addEventListener("click", (e) => { if (e.target.closest("a")) pm.hidden = true; });
+    $("signOut").onclick = () => signOut(auth);
+
+    $("menuBtn").onclick = () => { const s = $("side"); s.classList.toggle("open"); $("menuBtn").setAttribute("aria-expanded", String(s.classList.contains("open"))); };
+    $("side").addEventListener("click", (e) => { if (e.target.closest("a")) $("side").classList.remove("open"); });
+
+    // ---------- toast ----------
+    let toastTimer;
+    function toast(text) { const t = $("toast"); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 2600); }
+
+    // ---------- routing ----------
+    const routes = {
+      "": home, "companies": () => companies("all"), "companies/clients": () => companies("client"), "companies/prospects": () => companies("prospect"),
+      "radar": radar, "directory": directory, "campaigns": campaigns, "reports": reports, "scheduler": scheduler,
+      "settings": settings, "profile": profile,
+    };
+    const navKey = { "": "home", "companies": "companies", "companies/clients": "clients", "companies/prospects": "prospects" };
+    let currentPath = null;
+    window.addEventListener("hashchange", () => route());
+    function route(isRefresh = false) {
+      if (!state.wid) return;
+      const path = location.hash.replace(/^#\/?/, "").replace(/\/$/, "");
+      const fn = routes[path] || home;
+      const key = navKey[path] ?? path.split("/")[0];
+      document.querySelectorAll(".nav a").forEach((a) => {
+        if (a.dataset.route === key) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      });
+      const changed = path !== currentPath;
+      currentPath = path;
+      if (isRefresh && !["", "companies", "companies/clients", "companies/prospects", "directory", "reports"].includes(path)) return;
+      const keep = isRefresh ? captureFilters() : null;
+      fn();
+      if (keep) restoreFilters(keep);
+      if (changed) { window.scrollTo(0, 0); $("view").focus({ preventScroll: true }); }
+    }
+    function captureFilters() {
+      const out = {}; document.querySelectorAll("#view [data-keep]").forEach((el) => (out[el.id] = el.value));
+      out.__focus = document.activeElement?.id; return out;
+    }
+    function restoreFilters(k) {
+      let changed = false;
+      for (const id in k) { if (id !== "__focus" && $(id) && $(id).value !== k[id]) { $(id).value = k[id]; changed = true; } }
+      if (changed) document.querySelector("#view [data-keep]")?.dispatchEvent(new Event("input"));
+      if (k.__focus && $(k.__focus)) { const el = $(k.__focus); el.focus(); if (el.setSelectionRange && el.value) el.setSelectionRange(el.value.length, el.value.length); }
+    }
+    const view = (html) => ($("view").innerHTML = html);
+
+    // global search → directory or companies
+    $("globalSearch").addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      const q = e.target.value.trim();
+      const hitContacts = state.contacts.some((c) => matches(c, q, ["name", "email", "companyName", "title"]));
+      location.hash = hitContacts || !q ? "#/directory" : "#/companies";
+      setTimeout(() => { const box = $("q"); if (box) { box.value = q; box.dispatchEvent(new Event("input")); } }, 0);
+    });
+
+    // ---------- helpers ----------
+    const loc = (r) => [r.city, r.state, r.country].filter(Boolean).join(", ");
+    const tag = (t) => t ? `<span class="tag ${t === "client" ? "client" : "prospect"}">${t === "client" ? "Client" : "Prospect"}</span>` : "";
+    function matches(row, q, fields) {
+      if (!q) return true;
+      const s = q.toLowerCase();
+      return fields.some((f) => String(row[f] || "").toLowerCase().includes(s));
+    }
+    const contactCount = (companyId) => state.contacts.filter((c) => c.companyId === companyId).length;
+    const col = (name) => collection(db, "workspaces", state.wid, name);
+    const ref = (name, id) => doc(db, "workspaces", state.wid, name, id);
+
+    // ---------- home ----------
+    function home() {
+      const name = (state.profile.displayName || state.user.displayName || "").split(" ")[0];
+      const clients = state.companies.filter((c) => c.type === "client").length;
+      const prospects = state.companies.length - clients;
+      const recent = [...state.contacts].sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)).slice(0, 6);
+      const empty = !state.companies.length && !state.contacts.length;
+      view(`
+        <div class="head">
+          <div><h1>${name ? `Good to see you, ${esc(name)}` : "Welcome"}</h1>
+          <p class="sub-head">${empty ? "Start by adding the companies you work with, then the people in them." : "Here's where your pipeline stands."}</p></div>
+          <div style="display:flex;gap:10px"><button class="btn" data-act="new-company">Add company</button><button class="btn primary" data-act="new-contact">Add contact</button></div>
+        </div>
+        <div class="stats">
+          <a class="stat" href="#/companies/clients"><strong>${nf.format(clients)}</strong><span>clients</span></a>
+          <a class="stat" href="#/companies/prospects"><strong>${nf.format(prospects)}</strong><span>prospects</span></a>
+          <a class="stat" href="#/directory"><strong>${nf.format(state.contacts.length)}</strong><span>contacts</span></a>
+          <a class="stat" href="#/reports"><strong>${state.companies.length ? Math.round((clients / state.companies.length) * 100) + "%" : "–"}</strong><span>of companies are clients</span></a>
+        </div>
+        <div class="cols">
+          <section class="panel"><h2>Recently added contacts</h2>
+            ${recent.length ? `<ul class="recent">${recent.map((c) => `<li><a href="#" data-contact="${c.id}">${esc(c.name)}</a><span class="muted">${esc(c.companyName || "")}</span></li>`).join("")}</ul>`
+              : `<p class="muted">No contacts yet.</p>`}
+          </section>
+          <section class="panel"><h2>Prospects to follow up</h2>
+            ${prospectList()}
+          </section>
+        </div>`);
+      bindCommon();
+    }
+    function prospectList() {
+      const p = state.companies.filter((c) => c.type !== "client").slice(0, 6);
+      return p.length ? `<ul class="recent">${p.map((c) => `<li><a href="#" data-company="${c.id}">${esc(c.name)}</a><span class="muted">${esc(loc(c))}</span></li>`).join("")}</ul>` : `<p class="muted">No prospects yet.</p>`;
+    }
+
+    // ---------- companies ----------
+    function companies(type) {
+      const label = type === "client" ? "Clients" : type === "prospect" ? "Prospects" : "Companies";
+      const addLabel = type === "client" ? "Add client" : type === "prospect" ? "Add prospect" : "Add company";
+      view(`
+        <div class="head">
+          <div><h1>${label}</h1><p class="sub-head">${type === "client" ? "Companies you're working with." : type === "prospect" ? "Companies you're pursuing." : "Every client and prospect in your workspace."}</p></div>
+          <button class="btn primary" data-act="new-company" data-type="${type === "all" ? "prospect" : type}">${addLabel}</button>
+        </div>
+        <div class="toolbar">
+          <input id="q" data-keep type="search" placeholder="Search by name, industry or location" aria-label="Search companies">
+          ${type === "all" ? `<select id="typeFilter" data-keep aria-label="Filter by type"><option value="">Clients and prospects</option><option value="client">Clients</option><option value="prospect">Prospects</option></select>` : ""}
+          <span class="meta" id="meta"></span>
+        </div>
+        <div class="table-wrap" id="tableWrap"></div>`);
+      const draw = () => {
+        const q = $("q").value.trim();
+        const t = type === "all" ? ($("typeFilter")?.value || "") : type;
+        const rows = state.companies.filter((c) => (!t || c.type === t) && matches(c, q, ["name", "industry", "city", "state", "country", "website"]));
+        $("meta").textContent = `${nf.format(rows.length)} ${rows.length === 1 ? "company" : "companies"}`;
+        if (!state.loaded.companies) { $("tableWrap").innerHTML = `<div class="empty">Loading…</div>`; return; }
+        if (!rows.length) {
+          $("tableWrap").innerHTML = q || (type === "all" && t)
+            ? `<div class="empty"><strong>No matches</strong>Try a different search.</div>`
+            : `<div class="empty"><strong>No ${label.toLowerCase()} yet</strong>Add your first one to start building your pipeline.<br><button class="btn primary" data-act="new-company" data-type="${type === "all" ? "prospect" : type}">${addLabel}</button></div>`;
+          bindCommon(); return;
+        }
+        $("tableWrap").innerHTML = `<table class="data"><thead><tr><th>Name</th>${type === "all" ? "<th>Type</th>" : ""}<th>Industry</th><th>Location</th><th>Contacts</th><th>Phone</th><th>Website</th></tr></thead><tbody>${
+          rows.map((c) => `<tr data-company="${c.id}"><td class="name">${esc(c.name)}</td>${type === "all" ? `<td>${tag(c.type)}</td>` : ""}<td>${esc(c.industry)}</td><td>${esc(loc(c))}</td><td>${contactCount(c.id) || '<span class="muted">0</span>'}</td><td>${esc(c.phone)}</td><td class="muted">${esc((c.website || "").replace(/^https?:\/\//, ""))}</td></tr>`).join("")
+        }</tbody></table>`;
+        bindCommon();
+      };
+      $("q").addEventListener("input", draw);
+      $("typeFilter")?.addEventListener("change", draw);
+      draw(); bindCommon();
+    }
+
+    const COMPANY_FIELDS = [
+      { k: "name", label: "Company name", full: true, required: true },
+      { k: "type", label: "Type", type: "seg", full: true, options: [["prospect", "Prospect"], ["client", "Client"]] },
+      { k: "industry", label: "Industry" }, { k: "website", label: "Website", type: "url", placeholder: "https://" },
+      { k: "email", label: "Email", type: "email" }, { k: "phone", label: "Phone", type: "tel" },
+      { k: "city", label: "City" }, { k: "state", label: "State" }, { k: "country", label: "Country", full: true },
+      { k: "notes", label: "Notes", type: "textarea", full: true },
+    ];
+    const CONTACT_FIELDS = [
+      { k: "name", label: "Full name", full: true, required: true },
+      { k: "title", label: "Title", placeholder: "e.g. Head of Marketing" }, { k: "companyId", label: "Company", type: "company" },
+      { k: "email", label: "Email", type: "email" }, { k: "phone", label: "Phone", type: "tel" },
+      { k: "mobile", label: "Mobile", type: "tel" }, { k: "status", label: "Status", type: "seg", options: [["prospect", "Prospect"], ["client", "Client"]] },
+      { k: "city", label: "City" }, { k: "state", label: "State" }, { k: "country", label: "Country", full: true },
+    ];
+
+    function fieldHtml(f, v) {
+      const id = `f_${f.k}`, val = v ?? "";
+      const lab = `<label for="${id}">${esc(f.label)}${f.required ? "" : ""}</label>`;
+      let input;
+      if (f.type === "seg") {
+        input = `<div class="seg" role="radiogroup" aria-label="${esc(f.label)}">${f.options.map(([o, l]) => `<label><input type="radio" name="${f.k}" value="${o}" ${(val || f.options[0][0]) === o ? "checked" : ""}><span>${l}</span></label>`).join("")}</div>`;
+        return `<div class="f ${f.full ? "full" : ""}"><label>${esc(f.label)}</label>${input}</div>`;
+      }
+      if (f.type === "textarea") input = `<textarea id="${id}" name="${f.k}">${esc(val)}</textarea>`;
+      else if (f.type === "company") {
+        input = `<select id="${id}" name="${f.k}"><option value="">No company</option>${state.companies.map((c) => `<option value="${c.id}" ${c.id === val ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>`;
+      } else input = `<input id="${id}" name="${f.k}" type="${f.type || "text"}" value="${esc(val)}" ${f.required ? "required" : ""} ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ""} autocomplete="off">`;
+      return `<div class="f ${f.full ? "full" : ""}">${lab}${input}</div>`;
+    }
+
+    function openDrawer({ title, fields, values = {}, onSave, onDelete, deleteLabel, extra = "" }) {
+      const d = $("drawer");
+      d.innerHTML = `
+        <header><h2 id="drawerTitle">${esc(title)}</h2><button class="icon-btn" type="button" data-close aria-label="Close">×</button></header>
+        <form id="drawerForm" novalidate><div class="form-grid">${fields.map((f) => fieldHtml(f, values[f.k])).join("")}</div>${extra}<p class="msg" id="drawerMsg" role="status"></p></form>
+        <footer>${onDelete ? `<button class="btn danger" type="button" id="drawerDelete">${esc(deleteLabel || "Delete")}</button>` : ""}<span class="spacer"></span>
+          <button class="btn" type="button" data-close>Cancel</button><button class="btn primary" type="submit" form="drawerForm" id="drawerSave">Save</button></footer>`;
+      $("scrim").hidden = false; d.hidden = false;
+      const lastFocus = document.activeElement;
+      const close = () => { d.hidden = true; $("scrim").hidden = true; d.innerHTML = ""; lastFocus?.focus?.(); route(true); };
+      d.querySelectorAll("[data-close]").forEach((b) => (b.onclick = close));
+      $("scrim").onclick = close;
+      d.onkeydown = (e) => { if (e.key === "Escape") close(); };
+      d.querySelector("input:not([type=radio]),select,textarea")?.focus();
+      $("drawerForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target), data = {};
+        fields.forEach((f) => (data[f.k] = String(fd.get(f.k) ?? "").trim()));
+        const missing = fields.find((f) => f.required && !data[f.k]);
+        if (missing) { msg(`${missing.label} is required.`); $(`f_${missing.k}`)?.focus(); return; }
+        const bad = fields.find((f) => f.type === "email" && data[f.k] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data[f.k]));
+        if (bad) { msg(`Enter a valid email address, like name@company.com.`); $(`f_${bad.k}`)?.focus(); return; }
+        $("drawerSave").disabled = true;
+        try { await onSave(data); close(); }
+        catch (err) { console.error(err); msg("Couldn't save. Check your connection and try again."); $("drawerSave").disabled = false; }
+      };
+      if (onDelete) $("drawerDelete").onclick = async () => { if (await onDelete()) close(); };
+      function msg(t) { $("drawerMsg").textContent = t; $("drawerMsg").className = "msg err"; }
+      return d;
+    }
+
+    function editCompany(id, presetType) {
+      const c = id ? state.companies.find((x) => x.id === id) : { type: presetType || "prospect" };
+      if (!c) return;
+      const n = id ? contactCount(id) : 0;
+      openDrawer({
+        title: id ? c.name : (presetType === "client" ? "New client" : presetType === "prospect" ? "New prospect" : "New company"),
+        fields: COMPANY_FIELDS, values: c,
+        extra: id && n ? `<p class="muted" style="margin:18px 0 0;font-size:14px">${n} ${n === 1 ? "contact works" : "contacts work"} here. <a href="#/directory" data-filter-company="${id}">View in Directory</a></p>` : "",
+        onSave: async (data) => {
+          const b = writeBatch(db);
+          if (id) {
+            b.update(ref("companies", id), { ...data, updatedAt: serverTimestamp() });
+            // keep contacts' company name and status in step with the company
+            state.contacts.filter((x) => x.companyId === id).forEach((x) => {
+              const patch = {};
+              if (x.companyName !== data.name) patch.companyName = data.name;
+              if (c.type !== data.type && x.status === c.type) patch.status = data.type;
+              if (Object.keys(patch).length) b.update(ref("contacts", x.id), patch);
+            });
+            await b.commit();
+            toast(c.type !== data.type ? `${data.name} is now a ${data.type}` : "Company saved");
+          } else {
+            await addDoc(col("companies"), { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), createdBy: state.user.uid });
+            toast(`${data.type === "client" ? "Client" : "Prospect"} added`);
+          }
+        },
+        onDelete: id ? async () => {
+          if (!confirm(`Delete ${c.name}?${n ? ` Its ${n} ${n === 1 ? "contact stays" : "contacts stay"} in the Directory without a company.` : ""} This can't be undone.`)) return false;
+          const b = writeBatch(db);
+          state.contacts.filter((x) => x.companyId === id).forEach((x) => b.update(ref("contacts", x.id), { companyId: "", companyName: "" }));
+          b.delete(ref("companies", id));
+          await b.commit(); toast("Company deleted"); return true;
+        } : null,
+        deleteLabel: "Delete company",
+      });
+      document.querySelector("[data-filter-company]")?.addEventListener("click", () => { pendingCompanyFilter = id; $("drawer").hidden = true; $("scrim").hidden = true; });
+    }
+
+    // ---------- directory ----------
+    let pendingCompanyFilter = null;
+    function directory() {
+      view(`
+        <div class="head">
+          <div><h1>Directory</h1><p class="sub-head">Everyone you deal with, across all your clients and prospects.</p></div>
+          <button class="btn primary" data-act="new-contact">Add contact</button>
+        </div>
+        <div class="toolbar">
+          <input id="q" data-keep type="search" placeholder="Search name, email, company, title or city" aria-label="Search contacts">
+          <select id="statusFilter" data-keep aria-label="Filter by status"><option value="">All statuses</option><option value="client">Clients</option><option value="prospect">Prospects</option></select>
+          <select id="companyFilter" data-keep aria-label="Filter by company"><option value="">All companies</option>${state.companies.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>
+          <select id="countryFilter" data-keep aria-label="Filter by country"><option value="">All countries</option>${[...new Set(state.contacts.map((c) => c.country).filter(Boolean))].sort().map((x) => `<option>${esc(x)}</option>`).join("")}</select>
+          <span class="meta" id="meta"></span>
+        </div>
+        <div class="table-wrap" id="tableWrap"></div>`);
+      if (pendingCompanyFilter) { $("companyFilter").value = pendingCompanyFilter; pendingCompanyFilter = null; }
+      const draw = () => {
+        const q = $("q").value.trim(), st = $("statusFilter").value, co = $("companyFilter").value, cn = $("countryFilter").value;
+        const rows = state.contacts.filter((c) => (!st || c.status === st) && (!co || c.companyId === co) && (!cn || c.country === cn)
+          && matches(c, q, ["name", "email", "companyName", "title", "city", "state", "country", "phone", "mobile"]));
+        $("meta").textContent = `${nf.format(rows.length)} ${rows.length === 1 ? "contact" : "contacts"}`;
+        if (!state.loaded.contacts) { $("tableWrap").innerHTML = `<div class="empty">Loading…</div>`; return; }
+        if (!rows.length) {
+          $("tableWrap").innerHTML = state.contacts.length
+            ? `<div class="empty"><strong>No matches</strong>Try a different search or clear the filters.</div>`
+            : `<div class="empty"><strong>Your directory is empty</strong>Add the people you work with at your clients and prospects.<br><button class="btn primary" data-act="new-contact">Add contact</button></div>`;
+          bindCommon(); return;
+        }
+        $("tableWrap").innerHTML = `<table class="data"><thead><tr><th>Name</th><th>Title</th><th>Company</th><th>Email</th><th>Phone</th><th>Mobile</th><th>Location</th><th>Status</th></tr></thead><tbody>${
+          rows.map((c) => `<tr data-contact="${c.id}"><td class="name">${esc(c.name)}</td><td>${esc(c.title)}</td><td>${esc(c.companyName)}</td><td>${esc(c.email)}</td><td>${esc(c.phone)}</td><td>${esc(c.mobile)}</td><td>${esc(loc(c))}</td><td>${tag(c.status)}</td></tr>`).join("")
+        }</tbody></table>`;
+        bindCommon();
+      };
+      ["q", "statusFilter", "companyFilter", "countryFilter"].forEach((id) => $(id).addEventListener(id === "q" ? "input" : "change", draw));
+      draw(); bindCommon();
+    }
+
+    function editContact(id) {
+      const c = id ? state.contacts.find((x) => x.id === id) : { status: "prospect" };
+      if (!c) return;
+      openDrawer({
+        title: id ? c.name : "New contact",
+        fields: CONTACT_FIELDS, values: c,
+        onSave: async (data) => {
+          const company = state.companies.find((x) => x.id === data.companyId);
+          data.companyName = company?.name || "";
+          if (id) { await updateDoc(ref("contacts", id), { ...data, updatedAt: serverTimestamp() }); toast("Contact saved"); }
+          else { await addDoc(col("contacts"), { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), createdBy: state.user.uid }); toast("Contact added"); }
+        },
+        onDelete: id ? async () => {
+          if (!confirm(`Delete ${c.name} from your directory? This can't be undone.`)) return false;
+          await deleteDoc(ref("contacts", id)); toast("Contact deleted"); return true;
+        } : null,
+        deleteLabel: "Delete contact",
+      });
+      // picking a company sets status to match, until the user chooses a status themselves
+      let statusTouched = Boolean(id);
+      document.querySelectorAll('#drawer input[name="status"]').forEach((r) => r.addEventListener("change", () => (statusTouched = true)));
+      $("f_companyId").addEventListener("change", (e) => {
+        const company = state.companies.find((x) => x.id === e.target.value);
+        if (company && !statusTouched) document.querySelector(`#drawer input[name="status"][value="${company.type}"]`).checked = true;
+        if (company && !$("f_city").value) { ["city", "state", "country"].forEach((k) => ($(`f_${k}`).value = company[k] || "")); }
+      });
+    }
+
+    function bindCommon() {
+      document.querySelectorAll("#view [data-act=new-company]").forEach((b) => (b.onclick = () => editCompany(null, b.dataset.type)));
+      document.querySelectorAll("#view [data-act=new-contact]").forEach((b) => (b.onclick = () => editContact(null)));
+      document.querySelectorAll("#view [data-company]").forEach((el) => (el.onclick = (e) => { e.preventDefault(); editCompany(el.dataset.company); }));
+      document.querySelectorAll("#view [data-contact]").forEach((el) => (el.onclick = (e) => { e.preventDefault(); editContact(el.dataset.contact); }));
+    }
+
+    // ---------- reports ----------
+    function tally(rows, key) {
+      const m = new Map(); rows.forEach((r) => { const v = (r[key] || "").trim(); if (v) m.set(v, (m.get(v) || 0) + 1); });
+      return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+    }
+    function barList(pairs, empty) {
+      if (!pairs.length) return `<p class="muted">${empty}</p>`;
+      const max = pairs[0][1];
+      return `<ul class="bars">${pairs.map(([k, v]) => `<li><span class="label" title="${esc(k)}">${esc(k)}</span><span class="bar"><i style="width:${(v / max) * 100}%"></i></span><span class="n">${nf.format(v)}</span></li>`).join("")}</ul>`;
+    }
+    function reports() {
+      const clients = state.companies.filter((c) => c.type === "client");
+      const cc = state.contacts.filter((c) => c.status === "client").length;
+      const noCompany = state.contacts.filter((c) => !c.companyId).length;
+      const noEmail = state.contacts.filter((c) => !c.email).length;
+      view(`
+        <div class="head"><div><h1>Reports</h1><p class="sub-head">A snapshot of your workspace, updated live.</p></div></div>
+        <div class="stats">
+          <div class="stat"><strong>${nf.format(clients.length)}</strong><span>client companies</span></div>
+          <div class="stat"><strong>${nf.format(state.companies.length - clients.length)}</strong><span>prospect companies</span></div>
+          <div class="stat"><strong>${nf.format(cc)}</strong><span>client contacts</span></div>
+          <div class="stat"><strong>${nf.format(state.contacts.length - cc)}</strong><span>prospect contacts</span></div>
+        </div>
+        <div class="cols">
+          <section class="panel"><h2>Contacts by country</h2>${barList(tally(state.contacts, "country"), "Add a country to your contacts to see this.")}</section>
+          <section class="panel"><h2>Contacts by city</h2>${barList(tally(state.contacts, "city"), "Add a city to your contacts to see this.")}</section>
+          <section class="panel"><h2>Companies by industry</h2>${barList(tally(state.companies, "industry"), "Add an industry to your companies to see this.")}</section>
+          <section class="panel"><h2>Data to tidy up</h2>
+            <ul class="recent">
+              <li><span>Contacts without a company</span><a href="#/directory">${nf.format(noCompany)}</a></li>
+              <li><span>Contacts without an email</span><a href="#/directory">${nf.format(noEmail)}</a></li>
+              <li><span>Companies with no contacts</span><a href="#/companies">${nf.format(state.companies.filter((c) => !contactCount(c.id)).length)}</a></li>
+            </ul>
+          </section>
+        </div>`);
+    }
+
+    // ---------- placeholders ----------
+    function soon(title, text) { view(`<div class="soon"><h1>${title}</h1><p>${text}</p></div>`); }
+    function radar() { soon("Radar", "Radar is being set up for your workspace and will appear here soon."); }
+    function scheduler() { soon("Scheduler", "Schedule follow-ups, meetings and campaign sends here. This section is coming soon."); }
+    function campaigns() {
+      const withEmail = state.contacts.filter((c) => c.email).length;
+      soon("Campaigns", `Email the people in your Directory, filtered by status, company or location. ${nf.format(withEmail)} of your ${nf.format(state.contacts.length)} contacts have an email address. Campaign sending is coming soon.`);
+    }
+
+    // ---------- profile ----------
+    function profile() {
+      const p = state.profile;
+      view(`
+        <div class="head"><div><h1>My profile</h1><p class="sub-head">How you appear to teammates in this workspace.</p></div></div>
+        <form class="card-form" id="profileForm" novalidate>
+          <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px">
+            <span class="avatar" style="width:56px;height:56px;font-size:20px">${state.user.photoURL ? `<img src="${esc(state.user.photoURL)}" alt="" referrerpolicy="no-referrer">` : esc(initials(p.displayName, state.user.email))}</span>
+            <div><strong style="font-size:17px">${esc(p.displayName || "Add your name")}</strong><div class="muted">${esc(state.user.email)}</div></div>
+          </div>
+          <div class="form-grid">
+            <div class="f full"><label for="p_name">Full name</label><input id="p_name" value="${esc(p.displayName)}" autocomplete="name"></div>
+            <div class="f"><label for="p_title">Job title</label><input id="p_title" value="${esc(p.title)}" placeholder="e.g. Marketing Director"></div>
+            <div class="f"><label for="p_company">Your company</label><input id="p_company" value="${esc(p.company)}"></div>
+            <div class="f"><label for="p_phone">Phone</label><input id="p_phone" type="tel" value="${esc(p.phone)}" autocomplete="tel"></div>
+            <div class="f"><label for="p_email">Email</label><input id="p_email" value="${esc(state.user.email)}" readonly><p class="hint">This is the email you sign in with.</p></div>
+          </div>
+          <div class="actions"><button class="btn primary" type="submit">Save profile</button><span class="msg" id="pMsg" role="status"></span></div>
+        </form>`);
+      $("profileForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const data = { displayName: $("p_name").value.trim(), title: $("p_title").value.trim(), company: $("p_company").value.trim(), phone: $("p_phone").value.trim() };
+        try {
+          await updateDoc(doc(db, "users", state.user.uid), data);
+          if (data.displayName !== (state.user.displayName || "")) await updateProfile(state.user, { displayName: data.displayName });
+          Object.assign(state.profile, data); paintProfile();
+          $("pMsg").textContent = "Profile saved."; $("pMsg").className = "msg ok";
+        } catch (err) { $("pMsg").textContent = "Couldn't save. Try again."; $("pMsg").className = "msg err"; }
+      };
+    }
+
+    // ---------- settings ----------
+    function settings() {
+      const owner = state.workspace?.ownerUid === state.user.uid;
+      view(`
+        <div class="head"><div><h1>Settings</h1><p class="sub-head">Workspace and AI settings.</p></div></div>
+
+        <form class="card-form" id="wsForm" novalidate>
+          <h2>Workspace</h2>
+          <p>The name your team sees for this workspace.</p>
+          <div class="f"><label for="ws_name">Workspace name</label><input id="ws_name" value="${esc(state.workspace?.name)}" ${owner ? "" : "readonly"}></div>
+          ${owner ? `<div class="actions"><button class="btn primary" type="submit">Save name</button><span class="msg" id="wsMsg" role="status"></span></div>` : `<p class="hint">Only the workspace owner can rename it.</p>`}
+        </form>
+
+        <section class="card-form" id="aiCard" aria-labelledby="aiTitle">
+          <h2 id="aiTitle">Claude API key</h2>
+          <p>Connect your own Anthropic API key to use AI features in this app. Requests run on your Anthropic account, so you control and pay for your own usage. Get a key from <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>.</p>
+          <div id="aiBody"><p class="muted">Checking connection…</p></div>
+        </section>`);
+
+      if (owner) $("wsForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const name = $("ws_name").value.trim();
+        if (!name) { $("wsMsg").textContent = "Enter a name."; $("wsMsg").className = "msg err"; return; }
+        try { await updateDoc(doc(db, "workspaces", state.wid), { name }); $("wsMsg").textContent = "Saved."; $("wsMsg").className = "msg ok"; }
+        catch { $("wsMsg").textContent = "Couldn't save. Try again."; $("wsMsg").className = "msg err"; }
+      };
+      loadAi(owner);
+    }
+
+    async function loadAi(owner) {
+      const box = $("aiBody");
+      let s;
+      try { s = (await call("aiKeyStatus")()).data; }
+      catch (err) { box.innerHTML = `<p class="msg err">AI settings couldn't load. ${esc(err.message || "")}</p>`; return; }
+      const modelOpts = Object.entries(s.models).map(([k, v]) => `<option value="${k}" ${k === s.model ? "selected" : ""}>${esc(v)}</option>`).join("");
+
+      if (!s.connected) {
+        box.innerHTML = `
+          <div class="status-line"><span class="dot"></span>Not connected</div>
+          ${owner ? `
+          <div class="form-grid">
+            <div class="f full"><label for="ai_key">API key</label><input id="ai_key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false"><p class="hint">Stored encrypted on our servers. It's never shown again or sent to your browser.</p></div>
+            <div class="f full"><label for="ai_model">Default model</label><select id="ai_model">${modelOpts}</select></div>
+          </div>
+          <div class="actions"><button class="btn primary" id="aiSave" type="button">Connect key</button><span class="msg" id="aiMsg" role="status"></span></div>`
+          : `<p class="hint">Ask your workspace owner to connect a Claude API key.</p>`}`;
+        if (owner) $("aiSave").onclick = async () => {
+          const apiKey = $("ai_key").value.trim();
+          if (!apiKey) return aiMsg("Paste your API key first.");
+          $("aiSave").disabled = true; aiMsg("Checking the key with Anthropic…", true);
+          try { await call("saveAiKey")({ apiKey, model: $("ai_model").value }); toast("Claude connected"); loadAi(owner); }
+          catch (err) { aiMsg(err.message || "Couldn't connect the key."); $("aiSave").disabled = false; }
+        };
+        return;
+      }
+
+      const managed = s.managed;
+      box.innerHTML = `
+        <div class="status-line"><span class="dot on"></span>${managed
+          ? "Connected through Chalanas's Anthropic account. As a Chalanas team member you don't need your own key."
+          : `Connected with key ending <strong>…${esc(s.last4)}</strong>`}</div>
+        <div class="usage">
+          <div><strong>${nf.format(s.usage.requests)}</strong>requests</div>
+          <div><strong>${nf.format(s.usage.inputTokens)}</strong>input tokens</div>
+          <div><strong>${nf.format(s.usage.outputTokens)}</strong>output tokens</div>
+        </div>
+        <div class="f"><label for="ai_model">Default model</label><select id="ai_model" ${owner ? "" : "disabled"}>${modelOpts}</select></div>
+        ${owner && !managed ? `<div class="actions"><button class="btn" id="aiReplace" type="button">Replace key</button><button class="btn danger" id="aiRemove" type="button">Disconnect</button><span class="msg" id="aiMsg" role="status"></span></div>` : `<span class="msg" id="aiMsg" role="status"></span>`}
+        <hr style="border:0;border-top:1px solid var(--line);margin:22px 0 18px">
+        <h2>Try it</h2>
+        <div class="f"><label for="ai_prompt">Prompt</label><textarea id="ai_prompt" placeholder="e.g. Write a three-line LinkedIn intro for a digital marketing agency in Gurugram."></textarea></div>
+        <div class="actions"><button class="btn primary" id="aiRun" type="button">Ask Claude</button><span class="msg" id="aiRunMsg" role="status"></span></div>
+        <div id="aiOut"></div>`;
+
+      if (owner) {
+        $("ai_model").onchange = async (e) => { try { await call("setAiModel")({ model: e.target.value }); toast("Default model updated"); } catch (err) { aiMsg(err.message); } };
+        if (!managed) $("aiRemove").onclick = async () => {
+          if (!confirm("Disconnect your Claude API key? AI features stop working until you connect a key again.")) return;
+          try { await call("removeAiKey")(); toast("Claude disconnected"); loadAi(owner); } catch (err) { aiMsg(err.message); }
+        };
+        if (!managed) $("aiReplace").onclick = () => { s.connected = false; loadAiForm(); };
+      }
+      function loadAiForm() {
+        box.querySelector(".status-line").insertAdjacentHTML("afterend", `
+          <div class="form-grid" style="margin-bottom:8px"><div class="f full"><label for="ai_key">New API key</label><input id="ai_key" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false"></div></div>
+          <div class="actions" style="margin:0 0 16px"><button class="btn primary" id="aiSave" type="button">Save new key</button></div>`);
+        $("aiReplace").hidden = true;
+        $("aiSave").onclick = async () => {
+          const apiKey = $("ai_key").value.trim();
+          if (!apiKey) return aiMsg("Paste your new API key first.");
+          $("aiSave").disabled = true; aiMsg("Checking the key with Anthropic…", true);
+          try { await call("saveAiKey")({ apiKey, model: $("ai_model").value }); toast("Key replaced"); loadAi(owner); }
+          catch (err) { aiMsg(err.message || "Couldn't save the key."); $("aiSave").disabled = false; }
+        };
+        $("ai_key").focus();
+      }
+      $("aiRun").onclick = async () => {
+        const prompt = $("ai_prompt").value.trim();
+        const m = $("aiRunMsg");
+        if (!prompt) { m.textContent = "Write a prompt first."; m.className = "msg err"; return; }
+        $("aiRun").disabled = true; m.textContent = "Thinking…"; m.className = "msg ok"; $("aiOut").innerHTML = "";
+        try {
+          const { data } = await call("aiComplete")({ prompt, maxTokens: 1024 });
+          $("aiOut").innerHTML = `<div class="ai-out">${esc(data.text)}</div>`;
+          m.textContent = `${nf.format(data.usage.inputTokens)} input + ${nf.format(data.usage.outputTokens)} output tokens, billed to ${data.billedTo === "chalanas" ? "Chalanas's" : "your"} Anthropic account.`;
+          s.usage.requests += 1; s.usage.inputTokens += data.usage.inputTokens; s.usage.outputTokens += data.usage.outputTokens;
+          const u = box.querySelectorAll(".usage strong");
+          [s.usage.requests, s.usage.inputTokens, s.usage.outputTokens].forEach((v, i) => u[i] && (u[i].textContent = nf.format(v)));
+        } catch (err) { m.textContent = err.message || "The request failed."; m.className = "msg err"; }
+        $("aiRun").disabled = false;
+      };
+      function aiMsg(t, ok = false) { const m = $("aiMsg"); if (m) { m.textContent = t; m.className = "msg " + (ok ? "ok" : "err"); } }
+    }
   </script>
 </body>
 </html>

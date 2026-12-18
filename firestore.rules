@@ -1,0 +1,37 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isMember(wid) {
+      return signedIn()
+        && request.auth.uid in get(/databases/$(database)/documents/workspaces/$(wid)).data.members;
+    }
+
+    // Each person's own profile.
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // A workspace holds one customer's CRM data. Members can read it; only the owner can rename it.
+    match /workspaces/{wid} {
+      allow read: if isMember(wid);
+      allow create: if signedIn()
+        && wid == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.members.keys().hasOnly([request.auth.uid]);
+      allow update: if signedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.members == resource.data.members;
+
+      // CRM records: any workspace member can read and edit.
+      match /companies/{id} { allow read, write: if isMember(wid); }
+      match /contacts/{id}  { allow read, write: if isMember(wid); }
+
+      // workspaces/{wid}/private/** (e.g. the encrypted Claude API key) has no rule, so browsers can't touch it.
+    }
+
+    // subscribers and campaigns (Chalanas newsletter) are only used by Cloud Functions.
+  }
+}

@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Subscribers and campaigns | Chalanas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #18214A; --ink-soft: #2A3570; --paper: #F2F3F7; --marigold: #E9A31B;
+      --slate: #5A6378; --line: #D3D8E4; --white: #fff; --danger: #B42318; --ok: #17703A;
+      --font: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: var(--font); font-size: 16px; line-height: 1.5; color: var(--ink); background: var(--paper); }
+
+    header {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 18px 32px; background: var(--ink); color: var(--white);
+    }
+    .mark { font-size: 24px; font-weight: 760; font-variation-settings: "wdth" 80; letter-spacing: -0.02em; text-decoration: none; color: inherit; }
+    .mark::after { content: ""; display: block; width: 26px; height: 3px; margin-top: 4px; background: var(--marigold); border-radius: 2px; }
+    .who { font-size: 14px; color: rgba(255,255,255,.75); display: flex; gap: 14px; align-items: center; }
+    .who button { color: var(--white); border-color: rgba(255,255,255,.35); background: transparent; height: 36px; }
+
+    main { max-width: 1040px; margin: 0 auto; padding: 40px 32px 80px; }
+    h1 { margin: 0 0 6px; font-size: 34px; font-weight: 700; font-variation-settings: "wdth" 88; letter-spacing: -0.02em; line-height: 1.1; }
+    .lede { margin: 0 0 36px; color: var(--slate); max-width: 62ch; }
+
+    .counts { display: flex; gap: 48px; margin: 0 0 40px; padding: 0 0 32px; border-bottom: 1px solid var(--line); }
+    .count strong { display: block; font-size: 44px; font-weight: 720; font-variation-settings: "wdth" 80; line-height: 1; letter-spacing: -0.02em; }
+    .count span { color: var(--slate); font-size: 14px; }
+
+    .grid { display: grid; grid-template-columns: 1fr 1.35fr; gap: 48px; align-items: start; }
+    h2 { margin: 0 0 4px; font-size: 21px; font-weight: 680; letter-spacing: -0.01em; }
+    .hint { margin: 0 0 20px; color: var(--slate); font-size: 15px; }
+
+    label { display: block; font-size: 14px; font-weight: 600; margin: 0 0 7px; }
+    .field { margin-bottom: 18px; }
+    input[type=text], textarea {
+      width: 100%; padding: 12px 14px; font: 400 16px var(--font); color: var(--ink);
+      background: var(--white); border: 1px solid var(--line); border-radius: 12px;
+    }
+    textarea { min-height: 280px; resize: vertical; line-height: 1.55; }
+    input[type=text]:focus, textarea:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px rgba(24,33,74,.14); }
+    .small { font-size: 13px; color: var(--slate); margin-top: 6px; }
+    code { font-size: 13px; background: #E6E9F1; padding: 1px 5px; border-radius: 4px; }
+
+    .drop {
+      display: block; padding: 28px 20px; text-align: center; cursor: pointer;
+      border: 1.5px dashed #AEB6C9; border-radius: 14px; background: var(--white);
+      transition: border-color .15s, background .15s;
+    }
+    .drop:hover, .drop.over { border-color: var(--ink); background: #F8F9FC; }
+    .drop strong { display: block; font-size: 16px; }
+    .drop span { font-size: 14px; color: var(--slate); }
+    .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+    .preview { margin: 16px 0 0; font-size: 14px; color: var(--slate); }
+    .preview table { width: 100%; border-collapse: collapse; margin-top: 10px; background: var(--white); border-radius: 10px; overflow: hidden; }
+    .preview th, .preview td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
+    .preview th { color: var(--ink); font-weight: 600; background: #F8F9FC; }
+
+    .check { display: flex; gap: 10px; align-items: flex-start; margin: 18px 0; font-size: 14px; font-weight: 400; color: var(--slate); cursor: pointer; }
+    .check input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--ink); flex: none; }
+
+    button {
+      height: 46px; padding: 0 20px; font: 600 15px var(--font); border-radius: 11px; cursor: pointer;
+      border: 1px solid var(--line); background: var(--white); color: var(--ink);
+    }
+    button:hover { border-color: var(--slate); }
+    button.primary { background: var(--ink); color: var(--white); border-color: var(--ink); }
+    button.primary:hover { background: var(--ink-soft); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button:focus-visible { outline: 3px solid var(--marigold); outline-offset: 2px; }
+    .actions { display: flex; gap: 12px; flex-wrap: wrap; }
+
+    .msg { min-height: 22px; margin: 12px 0 0; font-size: 14px; }
+    .msg.err { color: var(--danger); } .msg.ok { color: var(--ok); }
+
+    .history { margin-top: 48px; padding-top: 32px; border-top: 1px solid var(--line); }
+    .history table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .history th, .history td { text-align: left; padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); }
+    .history th { font-weight: 600; color: var(--slate); }
+    .empty { color: var(--slate); font-size: 15px; }
+
+    .gate { max-width: 480px; margin: 80px auto; padding: 0 24px; }
+    .gate p { color: var(--slate); }
+    .gate a { color: var(--ink-soft); }
+
+    [hidden] { display: none !important; }
+
+    @media (max-width: 860px) {
+      header, main { padding-left: 20px; padding-right: 20px; }
+      .grid { grid-template-columns: 1fr; gap: 40px; }
+      .counts { gap: 32px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="mark" href="/">Chalanas</a>
+    <div class="who"><span id="who"></span><button id="logout" type="button" hidden>Sign out</button></div>
+  </header>
+
+  <div class="gate" id="gate" hidden>
+    <h1 id="gateTitle">Checking access…</h1>
+    <p id="gateText"></p>
+  </div>
+
+  <main id="app" hidden>
+    <h1>Subscribers and campaigns</h1>
+    <p class="lede">Your list is stored in the Chalanas database. Each email is handed to Brevo only at the moment it's delivered, and unsubscribes are handled on chalanas.in.</p>
+
+    <div class="counts">
+      <div class="count"><strong id="nSub">–</strong><span>subscribed</span></div>
+      <div class="count"><strong id="nUnsub">–</strong><span>unsubscribed</span></div>
+    </div>
+
+    <div class="grid">
+      <section aria-labelledby="importTitle">
+        <h2 id="importTitle">Add subscribers</h2>
+        <p class="hint">Upload a CSV with an email column. First and last name columns are optional. People who unsubscribed earlier are never added back.</p>
+
+        <label class="drop" id="drop">
+          <input id="file" type="file" accept=".csv,text/csv">
+          <strong>Choose a CSV file</strong>
+          <span>or drag it here</span>
+        </label>
+
+        <div class="preview" id="preview" hidden></div>
+
+        <label class="check">
+          <input id="consent" type="checkbox">
+          <span>Everyone on this list agreed to receive emails from Chalanas.</span>
+        </label>
+
+        <button class="primary" id="importBtn" type="button" disabled>Import subscribers</button>
+        <p class="msg" id="importMsg" role="status" aria-live="polite"></p>
+      </section>
+
+      <section aria-labelledby="sendTitle">
+        <h2 id="sendTitle">New campaign</h2>
+        <p class="hint">Write in plain text. Leave a blank line between paragraphs. Links become clickable, and <code>{{first_name}}</code> is replaced with each person's first name.</p>
+
+        <div class="field">
+          <label for="subject">Subject</label>
+          <input id="subject" type="text" maxlength="200">
+        </div>
+        <div class="field">
+          <label for="preheader">Preview text <span style="font-weight:400;color:var(--slate)">(optional)</span></label>
+          <input id="preheader" type="text" maxlength="200">
+          <p class="small">The short line inboxes show next to the subject.</p>
+        </div>
+        <div class="field">
+          <label for="body">Message</label>
+          <textarea id="body">Hi {{first_name}},
+
+</textarea>
+        </div>
+
+        <div class="actions">
+          <button id="testBtn" type="button">Send test to me</button>
+          <button class="primary" id="sendBtn" type="button">Send to subscribers</button>
+        </div>
+        <p class="msg" id="sendMsg" role="status" aria-live="polite"></p>
+      </section>
+    </div>
+
+    <section class="history" aria-labelledby="histTitle">
+      <h2 id="histTitle">Sent campaigns</h2>
+      <div id="history"><p class="empty">No campaigns sent yet.</p></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { app, auth } from "./firebase-config.js";
+    import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+    import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-functions.js";
+
+    const fns = getFunctions(app, "asia-south1");
+    const call = (name) => httpsCallable(fns, name, { timeout: 3600 * 1000 });
+    const $ = (id) => document.getElementById(id);
+    let rows = [];
+    let subscribedCount = 0;
+
+    const say = (el, text, ok = false) => { el.textContent = text; el.className = "msg " + (text ? (ok ? "ok" : "err") : ""); };
+    const nf = new Intl.NumberFormat("en-IN");
+
+    // ---------- access ----------
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) { location.replace("/login.html"); return; }
+      $("who").textContent = user.email;
+      $("logout").hidden = false;
+      try {
+        await refresh();
+        $("app").hidden = false;
+        $("gate").hidden = true;
+      } catch (err) {
+        $("gate").hidden = false;
+        $("gateTitle").textContent = "No access";
+        $("gateText").innerHTML = err.code === "functions/permission-denied"
+          ? `${err.message} <a href="/dashboard.html">Go to your dashboard</a>.`
+          : "The admin page couldn't load. Refresh to try again.";
+      }
+    });
+    $("logout").onclick = () => signOut(auth);
+
+    async function refresh() {
+      const { data } = await call("subscriberStats")();
+      subscribedCount = data.subscribed;
+      $("nSub").textContent = nf.format(data.subscribed);
+      $("nUnsub").textContent = nf.format(data.unsubscribed);
+      $("sendBtn").textContent = data.subscribed ? `Send to ${nf.format(data.subscribed)} subscribers` : "Send to subscribers";
+      $("sendBtn").disabled = !data.subscribed;
+      renderHistory(data.campaigns);
+    }
+
+    function renderHistory(list) {
+      if (!list.length) { $("history").innerHTML = '<p class="empty">No campaigns sent yet.</p>'; return; }
+      const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+      const date = (iso) => iso ? new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "";
+      $("history").innerHTML = `<table><thead><tr><th>Subject</th><th>Sent</th><th>Failed</th><th>When</th></tr></thead><tbody>${
+        list.map((c) => `<tr><td>${esc(c.subject)}${c.status === "sending" ? " (sending…)" : ""}</td><td>${nf.format(c.sent)}</td><td>${nf.format(c.failed)}</td><td>${date(c.createdAt)}</td></tr>`).join("")
+      }</tbody></table>`;
+    }
+
+    // ---------- CSV ----------
+    function parseCSV(text) {
+      const out = []; let row = [], field = "", quoted = false;
+      for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (quoted) {
+          if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+          else if (c === '"') quoted = false;
+          else field += c;
+        } else if (c === '"') quoted = true;
+        else if (c === "," || c === ";" || c === "\t") { row.push(field); field = ""; }
+        else if (c === "\n" || c === "\r") {
+          if (c === "\r" && text[i + 1] === "\n") i++;
+          row.push(field); field = "";
+          if (row.some((v) => v.trim())) out.push(row);
+          row = [];
+        } else field += c;
+      }
+      row.push(field);
+      if (row.some((v) => v.trim())) out.push(row);
+      return out;
+    }
+
+    function toRows(table) {
+      if (!table.length) return [];
+      const head = table[0].map((h) => h.trim().toLowerCase().replace(/^\uFEFF/, ""));
+      const find = (...keys) => head.findIndex((h) => keys.some((k) => h === k || h.replace(/[\s_-]/g, "") === k));
+      let e = find("email", "emailaddress", "e-mail", "mail");
+      const f = find("firstname", "first", "givenname", "fname");
+      const l = find("lastname", "last", "surname", "familyname", "lname");
+      const n = find("name", "fullname");
+      let body = table.slice(1);
+      if (e === -1) {                       // no header row: find the column that holds emails
+        e = table[0].findIndex((v) => v.includes("@"));
+        body = table;
+        if (e === -1) return [];
+      }
+      return body.map((r) => {
+        let firstName = f > -1 ? r[f] : "", lastName = l > -1 ? r[l] : "";
+        if (!firstName && n > -1 && r[n]) {
+          const parts = r[n].trim().split(/\s+/);
+          firstName = parts.shift() || "";
+          lastName = lastName || parts.join(" ");
+        }
+        return { email: (r[e] || "").trim(), firstName: (firstName || "").trim(), lastName: (lastName || "").trim() };
+      }).filter((r) => r.email);
+    }
+
+    function loadFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        rows = toRows(parseCSV(String(reader.result)));
+        const p = $("preview");
+        p.hidden = false;
+        if (!rows.length) {
+          p.innerHTML = "No email addresses found. Check the file has a column called <code>email</code>.";
+        } else {
+          const sample = rows.slice(0, 4);
+          p.innerHTML = `<strong style="color:var(--ink)">${nf.format(rows.length)} rows</strong> found in ${file.name.replace(/[<>&]/g, "")}
+            <table><thead><tr><th>Email</th><th>First name</th><th>Last name</th></tr></thead><tbody>${
+              sample.map((r) => `<tr><td>${r.email.replace(/[<>&]/g, "")}</td><td>${r.firstName.replace(/[<>&]/g, "")}</td><td>${r.lastName.replace(/[<>&]/g, "")}</td></tr>`).join("")
+            }</tbody></table>`;
+        }
+        updateImportBtn();
+        say($("importMsg"), "");
+      };
+      reader.readAsText(file);
+    }
+
+    const updateImportBtn = () => { $("importBtn").disabled = !(rows.length && $("consent").checked); };
+    $("file").onchange = (e) => loadFile(e.target.files[0]);
+    $("consent").onchange = updateImportBtn;
+    const drop = $("drop");
+    ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+    ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+    drop.addEventListener("drop", (e) => loadFile(e.dataTransfer.files[0]));
+
+    $("importBtn").onclick = async () => {
+      const btn = $("importBtn"); btn.disabled = true;
+      const total = { added: 0, updated: 0, skippedUnsubscribed: 0, invalid: 0 };
+      try {
+        for (let i = 0; i < rows.length; i += 500) {
+          say($("importMsg"), `Importing ${nf.format(Math.min(i + 500, rows.length))} of ${nf.format(rows.length)}…`, true);
+          const { data } = await call("importSubscribers")({ rows: rows.slice(i, i + 500), consent: true });
+          for (const k in total) total[k] += data[k] || 0;
+        }
+        const parts = [`${nf.format(total.added)} added`, `${nf.format(total.updated)} already on the list`];
+        if (total.skippedUnsubscribed) parts.push(`${nf.format(total.skippedUnsubscribed)} skipped because they unsubscribed`);
+        if (total.invalid) parts.push(`${nf.format(total.invalid)} invalid emails skipped`);
+        say($("importMsg"), `Import finished: ${parts.join(", ")}.`, true);
+        rows = []; $("file").value = ""; $("preview").hidden = true; $("consent").checked = false;
+        await refresh();
+      } catch (err) {
+        say($("importMsg"), err.message || "The import stopped. Try again.");
+      }
+      updateImportBtn();
+    };
+
+    // ---------- sending ----------
+    function content() {
+      return { subject: $("subject").value.trim(), preheader: $("preheader").value.trim(), body: $("body").value.trim() };
+    }
+    function check(c) {
+      if (!c.subject) { say($("sendMsg"), "Add a subject."); $("subject").focus(); return false; }
+      if (c.body.replace(/^Hi \{\{first_name\}\},?/i, "").trim().length < 10) { say($("sendMsg"), "Write the message before sending."); $("body").focus(); return false; }
+      return true;
+    }
+
+    $("testBtn").onclick = async () => {
+      const c = content(); if (!check(c)) return;
+      $("testBtn").disabled = true;
+      say($("sendMsg"), "Sending test…", true);
+      try {
+        const { data } = await call("sendCampaign")({ ...c, test: true });
+        say($("sendMsg"), `Test sent to ${data.sentTo}. Check the inbox before sending to everyone.`, true);
+      } catch (err) { say($("sendMsg"), err.message); }
+      $("testBtn").disabled = false;
+    };
+
+    $("sendBtn").onclick = async () => {
+      const c = content(); if (!check(c)) return;
+      if (!confirm(`Send "${c.subject}" to ${nf.format(subscribedCount)} subscribers now? This can't be undone.`)) return;
+      $("sendBtn").disabled = $("testBtn").disabled = true;
+      say($("sendMsg"), `Sending to ${nf.format(subscribedCount)} subscribers. Keep this tab open until it finishes.`, true);
+      try {
+        const { data } = await call("sendCampaign")(c);
+        say($("sendMsg"), `Campaign sent: ${nf.format(data.sent)} delivered to Brevo${data.failed ? `, ${nf.format(data.failed)} failed` : ""}.`, !data.failed);
+        await refresh();
+      } catch (err) { say($("sendMsg"), err.message || "Sending stopped. Check Sent campaigns before trying again."); }
+      $("sendBtn").disabled = !subscribedCount; $("testBtn").disabled = false;
+    };
+  </script>
+</body>
+</html>
