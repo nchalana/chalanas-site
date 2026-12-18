@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign in | Chalanas</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: #f4f5f7; color: #1f2328;
+    }
+    .card {
+      width: 100%; max-width: 380px; background: #fff; padding: 32px;
+      border-radius: 12px; box-shadow: 0 4px 24px rgba(0,0,0,.08);
+    }
+    h1 { margin: 0 0 4px; font-size: 24px; }
+    .sub { margin: 0 0 24px; color: #656d76; font-size: 14px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
+    input {
+      width: 100%; padding: 10px 12px; font-size: 15px;
+      border: 1px solid #d0d7de; border-radius: 8px;
+    }
+    input:focus { outline: 2px solid #2563eb; border-color: transparent; }
+    button {
+      width: 100%; padding: 11px; margin-top: 18px; font-size: 15px; font-weight: 600;
+      border: 0; border-radius: 8px; cursor: pointer;
+    }
+    .primary { background: #2563eb; color: #fff; }
+    .primary:hover { background: #1d4ed8; }
+    .google { background: #fff; border: 1px solid #d0d7de; color: #1f2328; margin-top: 12px; }
+    .google:hover { background: #f6f8fa; }
+    .divider { text-align: center; color: #8c959f; font-size: 13px; margin: 18px 0 0; }
+    .links { display: flex; justify-content: space-between; margin-top: 16px; font-size: 13px; }
+    .links a { color: #2563eb; text-decoration: none; cursor: pointer; }
+    #msg { margin-top: 14px; font-size: 14px; min-height: 20px; }
+    .err { color: #cf222e; } .ok { color: #1a7f37; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1 id="title">Sign in</h1>
+    <p class="sub" id="subtitle">Welcome back to Chalanas</p>
+
+    <form id="form">
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" minlength="6" required>
+      <button class="primary" id="submit" type="submit">Sign in</button>
+    </form>
+
+    <p class="divider">or</p>
+    <button class="google" id="google" type="button">Continue with Google</button>
+
+    <div class="links">
+      <a id="toggle">Create an account</a>
+      <a id="reset">Forgot password?</a>
+    </div>
+    <div id="msg"></div>
+  </div>
+
+  <script type="module">
+    import { auth } from "./firebase-config.js";
+    import {
+      signInWithEmailAndPassword, createUserWithEmailAndPassword,
+      sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup, onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+
+    const $ = (id) => document.getElementById(id);
+    let signUpMode = false;
+
+    // Already signed in? Go straight to the dashboard.
+    onAuthStateChanged(auth, (user) => { if (user) location.href = "/dashboard.html"; });
+
+    function show(text, ok = false) {
+      $("msg").textContent = text;
+      $("msg").className = ok ? "ok" : "err";
+    }
+
+    function friendly(err) {
+      const map = {
+        "auth/invalid-credential": "Wrong email or password.",
+        "auth/user-not-found": "No account with that email.",
+        "auth/wrong-password": "Wrong email or password.",
+        "auth/email-already-in-use": "An account with that email already exists.",
+        "auth/weak-password": "Password must be at least 6 characters.",
+        "auth/invalid-email": "Please enter a valid email.",
+        "auth/too-many-requests": "Too many attempts. Try again in a few minutes.",
+        "auth/popup-closed-by-user": "Google sign-in was closed.",
+        "auth/unauthorized-domain": "This domain isn't authorized in Firebase yet."
+      };
+      return map[err.code] || err.message;
+    }
+
+    $("toggle").onclick = () => {
+      signUpMode = !signUpMode;
+      $("title").textContent = signUpMode ? "Create account" : "Sign in";
+      $("subtitle").textContent = signUpMode ? "Join Chalanas" : "Welcome back to Chalanas";
+      $("submit").textContent = signUpMode ? "Create account" : "Sign in";
+      $("toggle").textContent = signUpMode ? "I already have an account" : "Create an account";
+      $("password").autocomplete = signUpMode ? "new-password" : "current-password";
+      show("");
+    };
+
+    $("form").onsubmit = async (e) => {
+      e.preventDefault();
+      const email = $("email").value.trim(), password = $("password").value;
+      $("submit").disabled = true;
+      try {
+        if (signUpMode) await createUserWithEmailAndPassword(auth, email, password);
+        else await signInWithEmailAndPassword(auth, email, password);
+      } catch (err) { show(friendly(err)); }
+      $("submit").disabled = false;
+    };
+
+    $("google").onclick = async () => {
+      try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+      catch (err) { show(friendly(err)); }
+    };
+
+    $("reset").onclick = async () => {
+      const email = $("email").value.trim();
+      if (!email) return show("Enter your email above first.");
+      try {
+        await sendPasswordResetEmail(auth, email);
+        show("Password reset email sent. Check your inbox.", true);
+      } catch (err) { show(friendly(err)); }
+    };
+  </script>
+</body>
+</html>

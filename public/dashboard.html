@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard | Chalanas</title>
+  <style>
+    body {
+      margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: #f4f5f7; color: #1f2328;
+    }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 16px 24px; background: #fff; border-bottom: 1px solid #d0d7de;
+    }
+    header strong { font-size: 18px; }
+    button {
+      padding: 8px 14px; border: 1px solid #d0d7de; border-radius: 8px;
+      background: #fff; cursor: pointer; font-size: 14px;
+    }
+    main { max-width: 720px; margin: 40px auto; padding: 0 24px; }
+    #app { display: none; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <strong>Chalanas</strong>
+      <div><span id="who"></span> &nbsp; <button id="logout">Sign out</button></div>
+    </header>
+    <main>
+      <h1>Welcome<span id="name"></span></h1>
+      <p>You're signed in. Your members-only content goes here.</p>
+    </main>
+  </div>
+
+  <script type="module">
+    import { auth } from "./firebase-config.js";
+    import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+
+    // Only signed-in users see this page; everyone else goes to the login page.
+    onAuthStateChanged(auth, (user) => {
+      if (!user) { location.href = "/login.html"; return; }
+      document.getElementById("who").textContent = user.email;
+      if (user.displayName) document.getElementById("name").textContent = ", " + user.displayName;
+      document.getElementById("app").style.display = "block";
+    });
+
+    document.getElementById("logout").onclick = () => signOut(auth);
+  </script>
+</body>
+</html>
