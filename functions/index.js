@@ -3,7 +3,7 @@
 // Brevo is used only to deliver each email at send time; no contact list is kept in Brevo.
 
 const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
-const { defineSecret, defineString } = require("firebase-functions/params");
+const { defineString } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
@@ -13,7 +13,7 @@ initializeApp();
 const db = getFirestore();
 
 const REGION = "asia-south1";
-const BREVO_API_KEY = defineSecret("BREVO_API_KEY");
+const { ENC_SECRET, integrations } = require("./shared");   // Brevo key is set in Settings → Integrations
 // Settings. To change one, edit the default here (or override it in functions/.env) and redeploy.
 const ADMIN_EMAILS = defineString("ADMIN_EMAILS", { default: "nav@wackowave.com,abhishek@chalanas.com" });
 const SENDER_EMAIL = defineString("SENDER_EMAIL", { default: "abhishek@chalanas.in" });
@@ -222,7 +222,7 @@ const unsubLink = (id, token) => `${SITE_URL.value()}/unsubscribe?id=${id}&t=${t
 
 // Admin: send a test to yourself, or the campaign to every subscribed person.
 exports.sendCampaign = onCall(
-  { region: REGION, secrets: [BREVO_API_KEY], timeoutSeconds: 3600, memory: "512MiB" },
+  { region: REGION, secrets: [ENC_SECRET], timeoutSeconds: 3600, memory: "512MiB" },
   async (request) => {
     const admin = requireAdmin(request);
     const subject = clean(request.data?.subject, 200);
@@ -230,7 +230,8 @@ exports.sendCampaign = onCall(
     const preheader = clean(request.data?.preheader, 200);
     if (!subject || !body) throw new HttpsError("invalid-argument", "Add a subject and a message before sending.");
 
-    const apiKey = BREVO_API_KEY.value();
+    const apiKey = (await integrations({ fresh: true })).brevoApiKey;
+    if (!apiKey) throw new HttpsError("failed-precondition", "Add the Brevo API key in Settings → Integrations before sending.");
     const content = { subject, body, preheader };
 
     if (request.data?.test) {
@@ -328,3 +329,9 @@ exports.unsubscribe = onRequest({ region: REGION, invoker: "public" }, async (re
 
 // ---------- Claude (bring your own API key) ----------
 Object.assign(exports, require("./ai"));
+
+// ---------- Scheduler: Google Calendar / Microsoft 365 ----------
+Object.assign(exports, require("./calendar"));
+
+// ---------- Settings → Integrations (Chalanas team) ----------
+Object.assign(exports, require("./platform"));

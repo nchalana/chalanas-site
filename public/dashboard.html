@@ -215,6 +215,44 @@
     .imp-preview th { color: var(--slate); font-weight: 600; }
     .imp-note { font-size: 13.5px; color: var(--slate); margin: 14px 0 0; }
     .link-btn { padding: 0; border: 0; background: none; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font-size: 14px; }
+
+    /* ---------- Scheduler ---------- */
+    .conn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; margin-bottom: 28px; }
+    .conn { display: flex; align-items: center; gap: 16px; padding: 20px 22px; border-radius: 26px; background: var(--clay, #fff); box-shadow: var(--clay-shadow, 0 0 0 1px var(--line)); }
+    .conn-logo { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; flex: none; background: var(--paper); box-shadow: var(--clay-press, none); }
+    .conn-logo svg { width: 26px; height: 26px; }
+    .conn-body { flex: 1; min-width: 0; }
+    .conn-body strong { display: block; font-size: 16px; }
+    .conn-body span { display: block; font-size: 13.5px; color: var(--slate); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .conn .dot { display: inline-block; margin-right: 6px; vertical-align: 1px; }
+    .agenda { display: grid; gap: 22px; }
+    .day h3 { margin: 0 0 10px; font-size: 14px; font-weight: 650; color: var(--slate); }
+    .day ul { list-style: none; margin: 0; padding: 6px; border-radius: 24px; background: var(--clay, #fff); box-shadow: var(--clay-shadow, 0 0 0 1px var(--line)); }
+    .ev { display: grid; grid-template-columns: 116px 1fr auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 16px; }
+    .ev + .ev { border-top: 1px solid #E6E9F3; }
+    .ev-time { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .ev-time small { display: block; font-weight: 400; color: var(--slate); }
+    .ev-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ev-meta { font-size: 13px; color: var(--slate); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 2px; }
+    .chip { display: inline-flex; align-items: center; gap: 5px; padding: 1px 9px; border-radius: 12px; font-size: 12.5px; font-weight: 600; background: var(--lav, #E4E3FB); color: var(--ink); text-decoration: none; }
+    .chip.g::before, .chip.m::before { content: ""; width: 7px; height: 7px; border-radius: 50%; }
+    .chip.g::before { background: #1A73E8; } .chip.m::before { background: #0F6CBD; }
+    .ev-actions { display: flex; gap: 8px; }
+    .ev-actions a { font-size: 13.5px; font-weight: 600; color: var(--ink-soft); text-decoration: none; padding: 6px 12px; border-radius: 12px; background: var(--paper); box-shadow: var(--clay-shadow-sm, none); white-space: nowrap; }
+    .int + .int { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--line); }
+    .int-h { margin: 0 0 10px; font-size: 16px; font-weight: 650; }
+    .cal-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 26px; }
+    .cal-summary .chip { padding: 5px 12px; font-size: 13.5px; }
+    .banner { padding: 12px 16px; border-radius: 18px; margin-bottom: 18px; font-size: 14px; background: var(--peach, #FFE7CC); box-shadow: var(--clay-shadow-sm, none); }
+    .banner.ok { background: var(--mint, #D7F2E3); }
+    .check-row { display: flex; gap: 10px; align-items: center; font-size: 14px; font-weight: 500; cursor: pointer; }
+    .check-row input { width: 18px; height: 18px; accent-color: var(--ink); box-shadow: none !important; }
+    .f .check-row { display: flex; margin: 0; font-size: 14px; font-weight: 500; }
+    .f .check-row input { width: 18px; height: 18px; padding: 0; flex: none; background: none; border-radius: 4px; }
+    @media (max-width: 820px) {
+      .conn-grid { grid-template-columns: 1fr; gap: 14px; }
+      .ev { grid-template-columns: 1fr; gap: 6px; }
+    }
     /* ================= Claymorphism theme ================= */
     :root {
       --paper: #ECEEF7;
@@ -521,7 +559,7 @@
     window.addEventListener("hashchange", () => route());
     function route(isRefresh = false) {
       if (!state.wid) return;
-      const path = location.hash.replace(/^#\/?/, "").replace(/\/$/, "");
+      const path = location.hash.replace(/^#\/?/, "").split("?")[0].replace(/\/$/, "");
       const fn = routes[path] || home;
       const key = navKey[path] ?? path.split("/")[0];
       document.querySelectorAll(".nav a").forEach((a) => {
@@ -787,6 +825,7 @@
       openDrawer({
         title: id ? c.name : "New contact",
         fields: CONTACT_FIELDS, values: c,
+        extra: id && c.email ? `<p style="margin:18px 0 0"><button class="btn" type="button" id="schedWith">Schedule a meeting with ${esc(c.name.split(" ")[0])}</button></p>` : "",
         onSave: async (data) => {
           const company = state.companies.find((x) => x.id === data.companyId);
           data.companyName = company?.name || "";
@@ -799,6 +838,11 @@
         } : null,
         deleteLabel: "Delete contact",
       });
+      $("schedWith")?.addEventListener("click", () => {
+        pendingMeetingContact = c; $("drawer").hidden = true; $("scrim").hidden = true; $("drawer").innerHTML = "";
+        if (currentPath === "scheduler") scheduler(); else location.hash = "#/scheduler";
+      });
+      if (!$("f_companyId")) return;
       // picking a company sets status to match, until the user chooses a status themselves
       let statusTouched = Boolean(id);
       document.querySelectorAll('#drawer input[name="status"]').forEach((r) => r.addEventListener("change", () => (statusTouched = true)));
@@ -1149,7 +1193,189 @@
     // ---------- placeholders ----------
     function soon(title, text) { view(`<div class="soon"><h1>${title}</h1><p>${text}</p></div>`); }
     function radar() { soon("Radar", "Radar is being set up for your workspace and will appear here soon."); }
-    function scheduler() { soon("Scheduler", "Schedule follow-ups, meetings and campaign sends here. This section is coming soon."); }
+    // ---------- Scheduler ----------
+    const CAL = {
+      google: { name: "Google Calendar", meet: "Add a Google Meet link", cls: "g",
+        logo: `<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3" fill="#fff" stroke="#1A73E8" stroke-width="1.6"/><path d="M3 9h18" stroke="#1A73E8" stroke-width="1.6"/><rect x="7" y="2" width="2" height="4" rx="1" fill="#1A73E8"/><rect x="15" y="2" width="2" height="4" rx="1" fill="#1A73E8"/><text x="12" y="18.5" font-size="8" font-weight="700" text-anchor="middle" fill="#1A73E8" font-family="Arial">31</text></svg>` },
+      microsoft: { name: "Microsoft 365 Calendar", meet: "Add a Microsoft Teams link", cls: "m",
+        logo: `<svg viewBox="0 0 24 24"><rect x="2" y="2" width="9.5" height="9.5" fill="#F25022"/><rect x="12.5" y="2" width="9.5" height="9.5" fill="#7FBA00"/><rect x="2" y="12.5" width="9.5" height="9.5" fill="#00A4EF"/><rect x="12.5" y="12.5" width="9.5" height="9.5" fill="#FFB900"/></svg>` },
+    };
+    let calStatus = null, pendingMeetingContact = null;
+
+    const CAL_ERR = {
+      denied: "You cancelled the connection. Nothing was changed.",
+      expired: "That connection link expired. Try connecting again.",
+      no_offline: "The calendar didn't grant ongoing access. Try connecting again and approve all permissions.",
+      exchange: "The calendar connection couldn't be completed. Try again.",
+      provider: "The calendar provider returned an error. Try again.",
+    };
+    function calendarBanner(routePath) {
+      const q = new URLSearchParams(location.hash.split("?")[1] || "");
+      const html = q.get("calendar_connected")
+        ? `<div class="banner ok" role="status">${CAL[q.get("calendar_connected")]?.name || "Calendar"} connected. Your meetings now show in Scheduler.</div>`
+        : q.get("calendar_error") ? `<div class="banner" role="alert">${esc(CAL_ERR[q.get("calendar_error")] || CAL_ERR.exchange)}</div>` : "";
+      if (q.toString()) history.replaceState(null, "", "#/" + routePath);
+      return html;
+    }
+
+    async function scheduler() {
+      const q = new URLSearchParams(location.hash.split("?")[1] || "");
+      const banner = calendarBanner("scheduler");
+
+      view(`
+        <div class="head">
+          <div><h1>Scheduler</h1><p class="sub-head">Connect your calendar to see what's coming up and book meetings with your contacts.</p></div>
+          <button class="btn primary" id="newMeeting" disabled>Schedule meeting</button>
+        </div>
+        ${banner}
+        <div class="cal-summary" id="calSummary"><span class="muted">Checking your calendars…</span></div>
+        <h2>Next 14 days</h2>
+        <div id="agenda"><p class="muted">Loading your calendar…</p></div>`);
+
+      try { calStatus = (await call("calendarStatus")()).data; }
+      catch (err) { $("calSummary").innerHTML = `<p class="msg err">Calendar settings couldn't load. Refresh to try again.</p>`; return; }
+      if (currentPath !== "scheduler") return;
+      paintSummary();
+      loadAgenda();
+      if (pendingMeetingContact) { const c = pendingMeetingContact; pendingMeetingContact = null; if (anyCal()) openMeeting(c); }
+    }
+    const anyCal = () => calStatus && Object.values(calStatus).some((x) => x.connected);
+
+    function paintSummary() {
+      const box = $("calSummary"); if (!box) return;
+      const on = Object.keys(CAL).filter((p) => calStatus[p]?.connected);
+      box.innerHTML = on.length
+        ? `${on.map((p) => `<span class="chip ${CAL[p].cls}">${CAL[p].name} · ${esc(calStatus[p].email)}</span>`).join("")}<a class="link-btn" href="#/profile">Manage calendars in My profile</a>`
+        : `<span class="muted">No calendar connected yet.</span><a class="btn primary" href="#/profile">Connect a calendar</a>`;
+      $("newMeeting").disabled = !anyCal();
+      $("newMeeting").onclick = () => openMeeting();
+    }
+
+    // Calendar connections live in My profile.
+    function paintConnections() {
+      if (!$("conns")) return;
+      $("conns").innerHTML = ["google", "microsoft"].map((p) => {
+        const st = calStatus[p];
+        const line = st.connected ? `<span><i class="dot on"></i>Connected as ${esc(st.email || "your account")}</span>`
+          : st.available ? `<span>Not connected</span>` : `<span>Not available yet</span>`;
+        const btn = st.connected ? `<button class="btn" data-disconnect="${p}">Disconnect</button>`
+          : `<button class="btn ${st.available ? "primary" : ""}" data-connect="${p}" ${st.available ? "" : "disabled"}>Connect</button>`;
+        return `<div class="conn"><span class="conn-logo">${CAL[p].logo}</span><div class="conn-body"><strong>${CAL[p].name}</strong>${line}</div>${btn}</div>`;
+      }).join("");
+      document.querySelectorAll("[data-connect]").forEach((b) => (b.onclick = async () => {
+        b.disabled = true; b.textContent = "Opening…";
+        try { const { data } = await call("calendarConnectStart")({ provider: b.dataset.connect }); location.href = data.url; }
+        catch (err) { toast(err.message || "Couldn't start the connection."); b.disabled = false; b.textContent = "Connect"; }
+      }));
+      document.querySelectorAll("[data-disconnect]").forEach((b) => (b.onclick = async () => {
+        const p = b.dataset.disconnect;
+        if (!confirm(`Disconnect ${CAL[p].name}? Its events will no longer show here. Events already in your calendar stay there.`)) return;
+        b.disabled = true;
+        try { await call("calendarDisconnect")({ provider: p }); calStatus[p].connected = false; calStatus[p].email = ""; toast(`${CAL[p].name} disconnected`); paintConnections(); }
+        catch (err) { toast(err.message || "Couldn't disconnect."); b.disabled = false; }
+      }));
+    }
+
+    async function loadAgenda() {
+      const box = $("agenda");
+      if (!box) return;
+      if (!anyCal()) {
+        box.innerHTML = `<div class="table-wrap"><div class="empty"><strong>No calendar connected</strong>Connect Google Calendar or Microsoft 365 in My profile to see your upcoming meetings here.<br><a class="btn primary" href="#/profile">Go to My profile</a></div></div>`;
+        return;
+      }
+      box.innerHTML = `<p class="muted">Loading your calendar…</p>`;
+      let data;
+      try { data = (await call("calendarEvents")({ days: 14 })).data; }
+      catch (err) { box.innerHTML = `<p class="msg err">${esc(err.message || "Your calendar couldn't load.")}</p>`; return; }
+      if (!$("agenda")) return;
+      const errs = Object.values(data.errors || {}).map((m) => `<div class="banner" role="alert">${esc(m)}</div>`).join("");
+      if (Object.keys(data.errors || {}).length) {
+        // a provider that lost access is shown as disconnected
+        try { calStatus = (await call("calendarStatus")()).data; paintSummary(); } catch {}
+      }
+      if (!data.events.length) { box.innerHTML = errs + `<div class="table-wrap"><div class="empty"><strong>Nothing scheduled</strong>Your next 14 days are clear.</div></div>`; return; }
+
+      const byEmail = new Map(state.contacts.filter((c) => c.email).map((c) => [c.email.toLowerCase(), c]));
+      const dayKey = (e) => e.allDay ? e.start : new Date(e.start).toLocaleDateString("en-CA");
+      const groups = new Map();
+      data.events.forEach((e) => { const k = dayKey(e); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); });
+      const todayK = new Date().toLocaleDateString("en-CA"), tomK = new Date(Date.now() + 864e5).toLocaleDateString("en-CA");
+      const dayLabel = (k) => k === todayK ? "Today" : k === tomK ? "Tomorrow" : new Date(k + "T12:00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" });
+      const t = (iso) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+
+      box.innerHTML = errs + `<div class="agenda">${[...groups.entries()].map(([k, evs]) => `
+        <section class="day"><h3>${dayLabel(k)}</h3><ul>${evs.map((e) => {
+          const people = e.attendees.map((a) => byEmail.get(a.toLowerCase())).filter(Boolean);
+          return `<li class="ev">
+            <div class="ev-time">${e.allDay ? "All day" : `${t(e.start)}<small>${t(e.end)}</small>`}</div>
+            <div style="min-width:0"><div class="ev-title">${esc(e.title)}</div>
+              <div class="ev-meta"><span class="chip ${CAL[e.provider].cls}">${e.provider === "google" ? "Google" : "Outlook"}</span>
+                ${people.map((c) => `<a class="chip" href="#" data-contact="${c.id}">${esc(c.name)}${c.companyName ? " · " + esc(c.companyName) : ""}</a>`).join("")}
+                ${e.location ? `<span>${esc(e.location)}</span>` : ""}</div></div>
+            <div class="ev-actions">${e.meeting ? `<a href="${esc(e.meeting)}" target="_blank" rel="noopener">Join</a>` : ""}${e.link ? `<a href="${esc(e.link)}" target="_blank" rel="noopener">Open</a>` : ""}</div>
+          </li>`; }).join("")}</ul></section>`).join("")}</div>`;
+      bindCommon();
+    }
+
+    function openMeeting(contact) {
+      const connected = Object.keys(CAL).filter((p) => calStatus?.[p]?.connected);
+      if (!connected.length) { toast("Connect a calendar in My profile first."); return; }
+      const withEmail = state.contacts.filter((c) => c.email);
+      const now = new Date(Date.now() + 864e5); now.setMinutes(0, 0, 0); now.setHours(11);
+      const pad = (n) => String(n).padStart(2, "0");
+      const dateVal = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const d = $("drawer");
+      d.innerHTML = `
+        <header><h2 id="drawerTitle">Schedule meeting</h2><button class="icon-btn" type="button" data-close aria-label="Close">×</button></header>
+        <form id="drawerForm" novalidate><div class="form-grid">
+          <div class="f full"><label for="m_contact">Contact</label><select id="m_contact"><option value="">No contact</option>${withEmail.map((c) => `<option value="${c.id}" ${contact?.id === c.id ? "selected" : ""}>${esc(c.name)}${c.companyName ? " · " + esc(c.companyName) : ""}</option>`).join("")}</select>
+            <p class="hint">Only contacts with an email address are listed. They'll receive the invite.</p></div>
+          <div class="f full"><label for="m_title">Title</label><input id="m_title" value="${contact ? esc(`Meeting with ${contact.name}`) : ""}" required></div>
+          <div class="f"><label for="m_date">Date</label><input id="m_date" type="date" value="${dateVal}" required></div>
+          <div class="f"><label for="m_time">Start time</label><input id="m_time" type="time" value="11:00" step="900" required></div>
+          <div class="f"><label for="m_dur">Duration</label><select id="m_dur"><option value="15">15 minutes</option><option value="30" selected>30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1.5 hours</option><option value="120">2 hours</option></select></div>
+          <div class="f"><label for="m_cal">Calendar</label><select id="m_cal">${connected.map((p) => `<option value="${p}">${CAL[p].name}</option>`).join("")}</select></div>
+          <div class="f full"><label for="m_more">Other guests <span style="font-weight:400;color:var(--slate)">(optional)</span></label><input id="m_more" placeholder="name@company.com, another@company.com"></div>
+          <div class="f full"><label class="check-row"><input id="m_online" type="checkbox" checked><span id="m_onlineLabel">${CAL[connected[0]].meet}</span></label></div>
+          <div class="f full"><label for="m_notes">Notes for guests</label><textarea id="m_notes" placeholder="Agenda, dial-in details or anything they should prepare"></textarea></div>
+        </div>
+        <p class="hint" style="margin-top:14px">Times are in your time zone (${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}).</p>
+        <p class="msg" id="drawerMsg" role="status"></p></form>
+        <footer><span class="spacer"></span><button class="btn" type="button" data-close>Cancel</button><button class="btn primary" type="submit" form="drawerForm" id="drawerSave">Send invite</button></footer>`;
+      $("scrim").hidden = false; d.hidden = false;
+      const lastFocus = document.activeElement;
+      const close = () => { d.hidden = true; $("scrim").hidden = true; d.innerHTML = ""; lastFocus?.focus?.(); };
+      d.querySelectorAll("[data-close]").forEach((b) => (b.onclick = close));
+      $("scrim").onclick = close; d.onkeydown = (e) => { if (e.key === "Escape") close(); };
+      $("m_cal").onchange = (e) => ($("m_onlineLabel").textContent = CAL[e.target.value].meet);
+      $("m_contact").onchange = (e) => { const c = state.contacts.find((x) => x.id === e.target.value); if (c && (!$("m_title").value || $("m_title").value.startsWith("Meeting with "))) $("m_title").value = `Meeting with ${c.name}`; };
+      (contact ? $("m_date") : $("m_contact")).focus();
+      const msg = (t) => { $("drawerMsg").textContent = t; $("drawerMsg").className = "msg err"; };
+      $("drawerForm").addEventListener("input", () => { if ($("drawerMsg").textContent) msg(""); });
+
+      $("drawerForm").onsubmit = async (e) => {
+        e.preventDefault();
+        const title = $("m_title").value.trim();
+        if (!title) { msg("Add a title."); return $("m_title").focus(); }
+        const start = new Date(`${$("m_date").value}T${$("m_time").value}`);
+        if (isNaN(start)) { msg("Choose a date and start time."); return $("m_date").focus(); }
+        if (start < new Date()) { msg("Choose a time in the future."); return $("m_time").focus(); }
+        const end = new Date(start.getTime() + Number($("m_dur").value) * 60000);
+        const c = state.contacts.find((x) => x.id === $("m_contact").value);
+        const extra = $("m_more").value.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+        const bad = extra.find((x) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
+        if (bad) { msg(`"${bad}" isn't a valid email address.`); return $("m_more").focus(); }
+        const attendees = [...(c ? [{ email: c.email, name: c.name }] : []), ...extra.map((email) => ({ email }))];
+        $("drawerSave").disabled = true; $("drawerSave").textContent = "Sending…";
+        try {
+          await call("calendarCreateEvent")({ provider: $("m_cal").value, title, startISO: start.toISOString(), endISO: end.toISOString(),
+            attendees, notes: $("m_notes").value, online: $("m_online").checked, contactId: c?.id || "" });
+          close();
+          toast(attendees.length ? `Invite sent to ${attendees.length === 1 ? (c?.name || attendees[0].email) : attendees.length + " guests"}` : "Meeting added to your calendar");
+          if (currentPath === "scheduler") loadAgenda();
+        } catch (err) { msg(err.message || "The meeting couldn't be created."); $("drawerSave").disabled = false; $("drawerSave").textContent = "Send invite"; }
+      };
+    }
     function campaigns() {
       const withEmail = state.contacts.filter((c) => c.email).length;
       soon("Campaigns", `Email the people in your Directory, filtered by status, company or location. ${nf.format(withEmail)} of your ${nf.format(state.contacts.length)} contacts have an email address. Campaign sending is coming soon.`);
@@ -1159,7 +1385,8 @@
     function profile() {
       const p = state.profile;
       view(`
-        <div class="head"><div><h1>My profile</h1><p class="sub-head">How you appear to teammates in this workspace.</p></div></div>
+        <div class="head"><div><h1>My profile</h1><p class="sub-head">Your details and the calendar you work from.</p></div></div>
+        ${calendarBanner("profile")}
         <form class="card-form" id="profileForm" novalidate>
           <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px">
             <span class="avatar" style="width:56px;height:56px;font-size:20px">${state.user.photoURL ? `<img src="${esc(state.user.photoURL)}" alt="" referrerpolicy="no-referrer">` : esc(initials(p.displayName, state.user.email))}</span>
@@ -1173,7 +1400,15 @@
             <div class="f"><label for="p_email">Email</label><input id="p_email" value="${esc(state.user.email)}" readonly><p class="hint">This is the email you sign in with.</p></div>
           </div>
           <div class="actions"><button class="btn primary" type="submit">Save profile</button><span class="msg" id="pMsg" role="status"></span></div>
-        </form>`);
+        </form>
+        <section class="card-form" aria-labelledby="calTitle" style="max-width:1000px">
+          <h2 id="calTitle">Calendars</h2>
+          <p>Connect your calendar to see your meetings in Scheduler and send invites to contacts from the CRM. Only you can see your calendar.</p>
+          <div class="conn-grid" id="conns" style="margin-bottom:0">${["google", "microsoft"].map((p) => `
+            <div class="conn"><span class="conn-logo">${CAL[p].logo}</span><div class="conn-body"><strong>${CAL[p].name}</strong><span>Checking…</span></div></div>`).join("")}</div>
+        </section>`);
+      call("calendarStatus")().then(({ data }) => { calStatus = data; if (currentPath === "profile") paintConnections(); })
+        .catch(() => { if ($("conns")) $("conns").innerHTML = `<p class="msg err">Calendars couldn't load. Refresh to try again.</p>`; });
       $("profileForm").onsubmit = async (e) => {
         e.preventDefault();
         const data = { displayName: $("p_name").value.trim(), title: $("p_title").value.trim(), company: $("p_company").value.trim(), phone: $("p_phone").value.trim() };
@@ -1199,6 +1434,12 @@
           ${owner ? `<div class="actions"><button class="btn primary" type="submit">Save name</button><span class="msg" id="wsMsg" role="status"></span></div>` : `<p class="hint">Only the workspace owner can rename it.</p>`}
         </form>
 
+        <section class="card-form" id="intCard" aria-labelledby="intTitle" hidden>
+          <h2 id="intTitle">Integrations</h2>
+          <p>App-wide connections that power calendars and email for every workspace. Only the Chalanas team sees this section. Secrets are encrypted and never shown again after saving.</p>
+          <div id="intBody"></div>
+        </section>
+
         <section class="card-form" id="aiCard" aria-labelledby="aiTitle">
           <h2 id="aiTitle">Claude API key</h2>
           <p>Connect your own Anthropic API key to use AI features in this app. Requests run on your Anthropic account, so you control and pay for your own usage. Get a key from <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>.</p>
@@ -1213,6 +1454,69 @@
         catch { $("wsMsg").textContent = "Couldn't save. Try again."; $("wsMsg").className = "msg err"; }
       };
       loadAi(owner);
+      loadIntegrations();
+    }
+
+    async function loadIntegrations() {
+      let d;
+      try { d = (await call("integrationsGet")()).data; } catch { return; }
+      if (!d.allowed || !$("intCard")) return;
+      $("intCard").hidden = false;
+      const redirect = `${location.origin.includes("chalanas") ? location.origin : "https://chalanas.in"}/oauth/callback`;
+      const status = (ok, text) => `<div class="status-line"><span class="dot ${ok ? "on" : ""}"></span>${text}</div>`;
+      $("intBody").innerHTML = `
+        <form class="int" data-section="google" novalidate>
+          <h3 class="int-h">Google Calendar</h3>
+          ${status(d.google.clientId && d.google.hasSecret, d.google.clientId && d.google.hasSecret ? `Set up. Users can connect Google Calendar from My profile.` : `Not set up. Users can't connect Google Calendar yet.`)}
+          <div class="form-grid">
+            <div class="f full"><label for="g_id">Client ID</label><input id="g_id" name="clientId" value="${esc(d.google.clientId)}" placeholder="1234567890-abc.apps.googleusercontent.com" autocomplete="off" spellcheck="false"></div>
+            <div class="f full"><label for="g_secret">Client secret</label><input id="g_secret" name="clientSecret" type="password" placeholder="${d.google.hasSecret ? `Saved (ends in ${esc(d.google.secretEnding)}). Paste a new one to replace it.` : "GOCSPX-…"}" autocomplete="off" spellcheck="false"></div>
+          </div>
+          <div class="actions"><button class="btn primary" type="submit">Save Google settings</button>${d.google.clientId ? `<button class="btn danger" type="button" data-clear>Remove</button>` : ""}<span class="msg" role="status"></span></div>
+        </form>
+
+        <form class="int" data-section="microsoft" novalidate>
+          <h3 class="int-h">Microsoft 365 Calendar</h3>
+          ${status(d.microsoft.clientId && d.microsoft.hasSecret, d.microsoft.clientId && d.microsoft.hasSecret ? `Set up. Users can connect Microsoft 365 from My profile.` : `Not set up. Users can't connect Microsoft 365 yet.`)}
+          <div class="form-grid">
+            <div class="f full"><label for="m_id">Application (client) ID</label><input id="m_id" name="clientId" value="${esc(d.microsoft.clientId)}" placeholder="1a2b3c4d-0000-0000-0000-000000000000" autocomplete="off" spellcheck="false"></div>
+            <div class="f full"><label for="m_secret">Client secret value</label><input id="m_secret" name="clientSecret" type="password" placeholder="${d.microsoft.hasSecret ? `Saved (ends in ${esc(d.microsoft.secretEnding)}). Paste a new one to replace it.` : "Paste the secret's Value, not its ID"}" autocomplete="off" spellcheck="false"></div>
+          </div>
+          <div class="actions"><button class="btn primary" type="submit">Save Microsoft settings</button>${d.microsoft.clientId ? `<button class="btn danger" type="button" data-clear>Remove</button>` : ""}<span class="msg" role="status"></span></div>
+        </form>
+
+        <form class="int" data-section="brevo" novalidate>
+          <h3 class="int-h">Brevo (newsletter sending)</h3>
+          ${status(d.brevo.hasKey, d.brevo.hasKey ? `Connected with key ending ${esc(d.brevo.keyEnding)}.` : "Not connected. Newsletters can't be sent yet.")}
+          <div class="f"><label for="b_key">API key</label><input id="b_key" name="apiKey" type="password" placeholder="${d.brevo.hasKey ? "Paste a new key to replace it" : "xkeysib-…"}" autocomplete="off" spellcheck="false"><p class="hint">In Brevo: profile menu → SMTP &amp; API → API Keys → Generate. The key is checked with Brevo before it's saved.</p></div>
+          <div class="actions"><button class="btn primary" type="submit">Save Brevo key</button>${d.brevo.hasKey ? `<button class="btn danger" type="button" data-clear>Remove</button>` : ""}<span class="msg" role="status"></span></div>
+        </form>
+
+        <div class="f" style="margin-top:22px"><label for="redir">Redirect URI for Google and Microsoft</label>
+          <div style="display:flex;gap:10px"><input id="redir" value="${esc(redirect)}" readonly><button class="btn" type="button" id="copyRedir">Copy</button></div>
+          <p class="hint">Paste this exactly into the Google OAuth client and the Microsoft app registration.</p></div>
+        ${d.updatedBy ? `<p class="hint" style="margin-top:14px">Last changed by ${esc(d.updatedBy)}${d.updatedAt ? " on " + new Date(d.updatedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : ""}.</p>` : ""}`;
+
+      $("copyRedir").onclick = async () => { try { await navigator.clipboard.writeText($("redir").value); toast("Redirect URI copied"); } catch { $("redir").select(); } };
+      const names = { google: "Google Calendar", microsoft: "Microsoft 365", brevo: "Brevo" };
+      document.querySelectorAll("form.int").forEach((form) => {
+        const section = form.dataset.section, m = form.querySelector(".msg"), btn = form.querySelector("button[type=submit]");
+        const say = (t, ok = false) => { m.textContent = t; m.className = "msg " + (t ? (ok ? "ok" : "err") : ""); };
+        form.addEventListener("input", () => say(""));
+        form.onsubmit = async (e) => {
+          e.preventDefault();
+          const data = { section };
+          form.querySelectorAll("input[name]").forEach((i) => (data[i.name] = i.value.trim()));
+          btn.disabled = true; say(section === "brevo" ? "Checking the key with Brevo…" : "Saving…", true);
+          try { await call("integrationsSave")(data); toast(`${names[section]} settings saved`); loadIntegrations(); }
+          catch (err) { say(err.message || "Couldn't save."); btn.disabled = false; }
+        };
+        form.querySelector("[data-clear]")?.addEventListener("click", async () => {
+          if (!confirm(`Remove the ${names[section]} settings? ${section === "brevo" ? "Newsletters can't be sent until a key is added again." : "Users won't be able to connect new calendars, and existing connections stop working."}`)) return;
+          try { await call("integrationsSave")({ section, clear: true }); toast(`${names[section]} settings removed`); loadIntegrations(); }
+          catch (err) { say(err.message || "Couldn't remove."); }
+        });
+      });
     }
 
     async function loadAi(owner) {

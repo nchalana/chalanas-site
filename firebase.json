@@ -13,6 +13,13 @@
           "functionId": "unsubscribe",
           "region": "asia-south1"
         }
+      },
+      {
+        "source": "/oauth/callback",
+        "function": {
+          "functionId": "calendarOAuthCallback",
+          "region": "asia-south1"
+        }
       }
     ]
   },

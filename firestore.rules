@@ -8,7 +8,7 @@ service cloud.firestore {
     // Workspace admins: the owner, plus anyone given the "admin" role.
     function isAdmin(wid) { return isMember(wid) && members(wid)[request.auth.uid] in ['owner', 'admin']; }
 
-    // Each person's own profile.
+    // Each person's own profile. (users/{uid}/private/** holds encrypted calendar tokens and has no rule, so browsers can't read it.)
     match /users/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
@@ -29,6 +29,8 @@ service cloud.firestore {
       // CRM records: every member can view; only admins can add, import, edit or delete.
       match /companies/{id} { allow read: if isMember(wid); allow write: if isAdmin(wid); }
       match /contacts/{id}  { allow read: if isMember(wid); allow write: if isAdmin(wid); }
+      // meetings booked from the Scheduler: written by Cloud Functions, readable by members
+      match /meetings/{id}  { allow read: if isMember(wid); }
 
       // workspaces/{wid}/private/** (e.g. the encrypted Claude API key) has no rule, so browsers can't touch it.
     }

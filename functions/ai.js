@@ -9,13 +9,14 @@
 // that workspace's key, so usage is billed to the customer's own Anthropic account.
 
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
-const { defineSecret, defineString, defineInt } = require("firebase-functions/params");
+const { defineString, defineInt } = require("firebase-functions/params");
+const { ENC_SECRET, isTeam } = require("./shared");
 const logger = require("firebase-functions/logger");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const crypto = require("crypto");
 
 const REGION = "asia-south1";
-const AI_KEY_SECRET = defineSecret("AI_KEY_ENCRYPTION_SECRET");
+const AI_KEY_SECRET = ENC_SECRET;
 const ANTHROPIC = "https://api.anthropic.com/v1";
 const ANTHROPIC_VERSION = "2023-06-01";
 
@@ -29,7 +30,6 @@ const DEFAULT_MODEL = "claude-sonnet-5-5";
 // ---------- Chalanas team: Claude on Chalanas's own Anthropic account (Workload Identity Federation) ----------
 // People listed here use AI without their own key; the cost goes to Chalanas's Anthropic account.
 // Everyone else must connect their own key in Settings.
-const TEAM_EMAILS = defineString("CHALANAS_TEAM_EMAILS", { default: "nav@wackowave.com,abhishek@chalanas.com" });
 const WIF_RULE_ID = defineString("ANTHROPIC_FEDERATION_RULE_ID", { default: "fdrl_01DVXbqn6RqkwjttjSxzbhqs" });
 const WIF_ORG_ID = defineString("ANTHROPIC_ORGANIZATION_ID", { default: "fa1a2888-3c02-80f0-8000-064db60b9d0a" });
 const WIF_SERVICE_ACCOUNT_ID = defineString("ANTHROPIC_SERVICE_ACCOUNT_ID", { default: "svac_015pvwY1QTbpgzvtR7fuQaWT" });
@@ -39,12 +39,6 @@ const TEAM_DAILY_REQUESTS = defineInt("TEAM_AI_DAILY_REQUEST_CAP", { default: 30
 const TEAM_DAILY_TOKENS = defineInt("TEAM_AI_DAILY_TOKEN_CAP", { default: 1500000 });
 const WIF_API_VERSION = "2026-10-21";
 
-function isTeam(request) {
-  const t = request.auth?.token;
-  const email = t?.email?.toLowerCase();
-  if (!email || !t.email_verified) return false;
-  return TEAM_EMAILS.value().split(",").map((s) => s.trim().toLowerCase()).includes(email);
-}
 
 let cachedToken = null; // { token, expiresAt }
 async function teamAccessToken() {
