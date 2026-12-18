@@ -193,6 +193,28 @@
     }
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
+
+    /* ---------- CSV import ---------- */
+    .drop {
+      position: relative; display: block; padding: 30px 20px; text-align: center; cursor: pointer;
+      border-radius: 22px; background: var(--paper); box-shadow: var(--clay-press, inset 0 0 0 1.5px #AEB6C9);
+    }
+    .drop.over { box-shadow: var(--clay-press, none), 0 0 0 3px rgba(58,72,166,.3); }
+    .drop strong { display: block; font-size: 16px; }
+    .drop span { font-size: 14px; color: var(--slate); }
+    .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .imp-summary { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .imp-summary li { padding: 14px 16px; border-radius: 18px; background: var(--clay, #fff); box-shadow: var(--clay-shadow-sm, 0 0 0 1px var(--line)); }
+    .imp-summary strong { display: block; font-size: 24px; font-weight: 720; font-variation-settings: "wdth" 80; line-height: 1.1; }
+    .imp-summary span { font-size: 13px; color: var(--slate); }
+    .imp-cols { margin: 16px 0 0; font-size: 13.5px; color: var(--slate); }
+    .imp-cols code { font-size: 12.5px; background: var(--paper); padding: 1px 6px; border-radius: 6px; }
+    .imp-preview { margin-top: 14px; overflow-x: auto; border-radius: 16px; background: var(--paper); box-shadow: var(--clay-press, none); }
+    .imp-preview table { border-collapse: collapse; width: 100%; font-size: 13px; }
+    .imp-preview th, .imp-preview td { text-align: left; padding: 8px 10px; white-space: nowrap; border-bottom: 1px solid var(--line); }
+    .imp-preview th { color: var(--slate); font-weight: 600; }
+    .imp-note { font-size: 13.5px; color: var(--slate); margin: 14px 0 0; }
+    .link-btn { padding: 0; border: 0; background: none; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font-size: 14px; }
     /* ================= Claymorphism theme ================= */
     :root {
       --paper: #ECEEF7;
@@ -393,6 +415,8 @@
     const nf = new Intl.NumberFormat("en-IN");
 
     const state = { user: null, profile: null, wid: null, workspace: null, companies: [], contacts: [], loaded: { companies: false, contacts: false } };
+    // Admins (workspace owner or members with the admin role) can add, import, edit and delete. Everyone else is read-only.
+    const isAdmin = () => ["owner", "admin"].includes(state.workspace?.members?.[state.user?.uid]);
 
     // ---------- boot ----------
     onAuthStateChanged(auth, async (user) => {
@@ -649,11 +673,13 @@
 
     function openDrawer({ title, fields, values = {}, onSave, onDelete, deleteLabel, extra = "" }) {
       const d = $("drawer");
+      const ro = !isAdmin();
       d.innerHTML = `
         <header><h2 id="drawerTitle">${esc(title)}</h2><button class="icon-btn" type="button" data-close aria-label="Close">×</button></header>
-        <form id="drawerForm" novalidate><div class="form-grid">${fields.map((f) => fieldHtml(f, values[f.k])).join("")}</div>${extra}<p class="msg" id="drawerMsg" role="status"></p></form>
-        <footer>${onDelete ? `<button class="btn danger" type="button" id="drawerDelete">${esc(deleteLabel || "Delete")}</button>` : ""}<span class="spacer"></span>
-          <button class="btn" type="button" data-close>Cancel</button><button class="btn primary" type="submit" form="drawerForm" id="drawerSave">Save</button></footer>`;
+        <form id="drawerForm" novalidate><fieldset ${ro ? "disabled" : ""} style="border:0;margin:0;padding:0;min-width:0"><div class="form-grid">${fields.map((f) => fieldHtml(f, values[f.k])).join("")}</div></fieldset>${extra}
+          ${ro ? `<p class="imp-note">View only. Ask a workspace admin to make changes.</p>` : ""}<p class="msg" id="drawerMsg" role="status"></p></form>
+        <footer>${onDelete && !ro ? `<button class="btn danger" type="button" id="drawerDelete">${esc(deleteLabel || "Delete")}</button>` : ""}<span class="spacer"></span>
+          ${ro ? `<button class="btn primary" type="button" data-close>Close</button>` : `<button class="btn" type="button" data-close>Cancel</button><button class="btn primary" type="submit" form="drawerForm" id="drawerSave">Save</button>`}</footer>`;
       $("scrim").hidden = false; d.hidden = false;
       const lastFocus = document.activeElement;
       const close = () => { d.hidden = true; $("scrim").hidden = true; d.innerHTML = ""; lastFocus?.focus?.(); route(true); };
@@ -663,6 +689,7 @@
       d.querySelector("input:not([type=radio]),select,textarea")?.focus();
       $("drawerForm").onsubmit = async (e) => {
         e.preventDefault();
+        if (ro) return;
         const fd = new FormData(e.target), data = {};
         fields.forEach((f) => (data[f.k] = String(fd.get(f.k) ?? "").trim()));
         const missing = fields.find((f) => f.required && !data[f.k]);
@@ -673,7 +700,7 @@
         try { await onSave(data); close(); }
         catch (err) { console.error(err); msg("Couldn't save. Check your connection and try again."); $("drawerSave").disabled = false; }
       };
-      if (onDelete) $("drawerDelete").onclick = async () => { if (await onDelete()) close(); };
+      if (onDelete && !ro) $("drawerDelete").onclick = async () => { if (await onDelete()) close(); };
       function msg(t) { $("drawerMsg").textContent = t; $("drawerMsg").className = "msg err"; }
       return d;
     }
@@ -721,8 +748,8 @@
     function directory() {
       view(`
         <div class="head">
-          <div><h1>Directory</h1><p class="sub-head">Everyone you deal with, across all your clients and prospects.</p></div>
-          <button class="btn primary" data-act="new-contact">Add contact</button>
+          <div><h1>Directory</h1><p class="sub-head">Everyone you deal with, across all your clients and prospects.${isAdmin() ? "" : " You have view-only access."}</p></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" data-act="import">Import CSV</button><button class="btn primary" data-act="new-contact">Add contact</button></div>
         </div>
         <div class="toolbar">
           <input id="q" data-keep type="search" placeholder="Search name, email, company, title or city" aria-label="Search contacts">
@@ -742,7 +769,7 @@
         if (!rows.length) {
           $("tableWrap").innerHTML = state.contacts.length
             ? `<div class="empty"><strong>No matches</strong>Try a different search or clear the filters.</div>`
-            : `<div class="empty"><strong>Your directory is empty</strong>Add the people you work with at your clients and prospects.<br><button class="btn primary" data-act="new-contact">Add contact</button></div>`;
+            : `<div class="empty"><strong>Your directory is empty</strong>Add the people you work with, or import them from a spreadsheet.<br><div style="display:inline-flex;gap:10px;margin-top:16px"><button class="btn" data-act="import">Import CSV</button><button class="btn primary" data-act="new-contact">Add contact</button></div></div>`;
           bindCommon(); return;
         }
         $("tableWrap").innerHTML = `<table class="data"><thead><tr><th>Name</th><th>Title</th><th>Company</th><th>Email</th><th>Phone</th><th>Mobile</th><th>Location</th><th>Status</th></tr></thead><tbody>${
@@ -783,10 +810,303 @@
     }
 
     function bindCommon() {
+      if (!isAdmin()) document.querySelectorAll("#view [data-act=new-company], #view [data-act=new-contact], #view [data-act=import]").forEach((b) => b.remove());
       document.querySelectorAll("#view [data-act=new-company]").forEach((b) => (b.onclick = () => editCompany(null, b.dataset.type)));
       document.querySelectorAll("#view [data-act=new-contact]").forEach((b) => (b.onclick = () => editContact(null)));
+      document.querySelectorAll("#view [data-act=import]").forEach((b) => (b.onclick = () => openImport()));
       document.querySelectorAll("#view [data-company]").forEach((el) => (el.onclick = (e) => { e.preventDefault(); editCompany(el.dataset.company); }));
       document.querySelectorAll("#view [data-contact]").forEach((el) => (el.onclick = (e) => { e.preventDefault(); editContact(el.dataset.contact); }));
+    }
+
+
+    // ---------- CSV import (Directory) ----------
+    const IMPORT_FIELDS = {
+      name: ["name", "fullname", "contactname", "contact"],
+      firstName: ["firstname", "first", "givenname", "fname"],
+      lastName: ["lastname", "last", "surname", "familyname", "lname"],
+      email: ["email", "emailaddress", "e-mail", "mail", "workemail"],
+      phone: ["phone", "phonenumber", "telephone", "tel", "officephone", "landline", "workphone"],
+      mobile: ["mobile", "mobilenumber", "mobilephone", "cell", "cellphone", "whatsapp"],
+      company: ["company", "companyname", "organisation", "organization", "account", "accountname", "business"],
+      title: ["title", "jobtitle", "designation", "position", "role"],
+      city: ["city", "town"],
+      state: ["state", "province", "region", "county"],
+      country: ["country", "nation"],
+      location: ["location", "address"],
+      status: ["status", "type", "stage", "relationship", "leadstatus"],
+    };
+    const normHead = (h) => String(h || "").replace(/^\uFEFF/, "").trim().toLowerCase().replace(/[\s_\-.()]/g, "");
+
+    function parseCSV(text) {
+      const out = []; let row = [], field = "", quoted = false;
+      const delim = (text.split("\n")[0].match(/;/g) || []).length > (text.split("\n")[0].match(/,/g) || []).length ? ";" : ",";
+      for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (quoted) {
+          if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+          else if (c === '"') quoted = false;
+          else field += c;
+        } else if (c === '"') quoted = true;
+        else if (c === delim || c === "\t") { row.push(field); field = ""; }
+        else if (c === "\n" || c === "\r") {
+          if (c === "\r" && text[i + 1] === "\n") i++;
+          row.push(field); field = "";
+          if (row.some((v) => v.trim())) out.push(row);
+          row = [];
+        } else field += c;
+      }
+      row.push(field);
+      if (row.some((v) => v.trim())) out.push(row);
+      return out;
+    }
+
+    function readStatus(v) {
+      const t = String(v || "").trim().toLowerCase();
+      if (!t) return "";
+      if (/^(client|customer|active|won|account)/.test(t)) return "client";
+      if (/^(prospect|lead|opportunity|new|cold|warm|hot|target)/.test(t)) return "prospect";
+      return "";
+    }
+
+    function mapRows(table) {
+      if (table.length < 2) return { rows: [], mapped: {}, error: "The file needs a header row and at least one row of data." };
+      const head = table[0].map(normHead);
+      const idx = {};
+      for (const [k, keys] of Object.entries(IMPORT_FIELDS)) idx[k] = head.findIndex((h) => keys.includes(h));
+      if (idx.name < 0 && idx.firstName < 0 && idx.email < 0) {
+        return { rows: [], mapped: idx, error: "Couldn't find a Name or Email column. Check the first row has column headings." };
+      }
+      const get = (r, k) => (idx[k] > -1 ? String(r[idx[k]] ?? "").trim() : "");
+      const rows = table.slice(1).map((r) => {
+        let name = get(r, "name") || [get(r, "firstName"), get(r, "lastName")].filter(Boolean).join(" ");
+        const email = get(r, "email").toLowerCase();
+        if (!name && email) name = email.split("@")[0].replace(/[._]+/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
+        let city = get(r, "city"), state = get(r, "state"), country = get(r, "country");
+        if (!city && !state && !country && get(r, "location")) {
+          const parts = get(r, "location").split(",").map((x) => x.trim()).filter(Boolean);
+          if (parts.length >= 3) [city, state, country] = [parts[0], parts[1], parts[parts.length - 1]];
+          else if (parts.length === 2) [city, country] = parts;
+          else city = parts[0] || "";
+        }
+        return {
+          name, email, title: get(r, "title"), phone: get(r, "phone"), mobile: get(r, "mobile"),
+          company: get(r, "company"), city, state, country, status: readStatus(get(r, "status")),
+        };
+      }).filter((r) => r.name || r.email);
+      return { rows, mapped: idx, error: rows.length ? "" : "No contacts found in the file." };
+    }
+
+    // Works out what an import will do, without writing anything.
+    function planImport(rows, forceAs = "") {
+      if (forceAs) rows = rows.map((r) => ({ ...r, status: forceAs }));
+      const byName = new Map(state.companies.map((c) => [c.name.trim().toLowerCase(), c]));
+      const byEmail = new Map(state.contacts.filter((c) => c.email).map((c) => [c.email.toLowerCase(), c]));
+      const nameKey = (n, co) => `${String(n || "").trim().toLowerCase()}|${String(co || "").trim().toLowerCase()}`;
+      const byNameCo = new Map(state.contacts.map((c) => [nameKey(c.name, c.companyName), c]));
+      const newCompanies = new Map();   // key -> { name, type, city, state, country }
+      const upgrades = new Map();       // existing company id -> "client"
+      const contacts = [];
+      let updates = 0, invalidEmail = 0;
+      const seenEmail = new Set();
+
+      for (const r of rows) {
+        if (r.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email)) { invalidEmail++; r.email = ""; }
+        if (r.email) { if (seenEmail.has(r.email)) continue; seenEmail.add(r.email); }
+        let companyKey = r.company.toLowerCase(), companyType = "";
+        if (r.company) {
+          const existing = byName.get(companyKey);
+          if (existing) {
+            companyType = existing.type;
+            if (r.status === "client" && existing.type !== "client") { upgrades.set(existing.id, "client"); companyType = "client"; }
+          } else {
+            const nc = newCompanies.get(companyKey) || { name: r.company, type: "prospect", city: r.city, state: r.state, country: r.country };
+            if (r.status === "client") nc.type = "client";
+            newCompanies.set(companyKey, nc);
+          }
+        }
+        // match an existing contact by email, or by name + company when the row has no email
+        const existingContact = (r.email && byEmail.get(r.email)) || (!r.email ? byNameCo.get(nameKey(r.name, r.company)) : null) || null;
+        if (existingContact) updates++;
+        contacts.push({ ...r, companyKey, existingId: existingContact?.id || null });
+      }
+      // status for contacts with no status column value follows their company
+      for (const c of contacts) {
+        if (!c.status) {
+          const t = c.companyKey ? (upgrades.has(byName.get(c.companyKey)?.id) ? "client" : (byName.get(c.companyKey)?.type || newCompanies.get(c.companyKey)?.type)) : "";
+          c.status = t || "prospect";
+        }
+      }
+      const nc = [...newCompanies.values()];
+      return {
+        contacts, newCompanies, upgrades, byName,
+        counts: {
+          contacts: contacts.length, added: contacts.length - updates, updated: updates, invalidEmail,
+          newClients: nc.filter((c) => c.type === "client").length, newProspects: nc.filter((c) => c.type !== "client").length,
+          upgraded: upgrades.size,
+        },
+      };
+    }
+
+    async function runImport(plan, onProgress) {
+      const ops = [];
+      const companyIds = new Map();
+      for (const [key, c] of plan.byName) companyIds.set(key, c);
+      for (const [key, c] of plan.newCompanies) {
+        const r = doc(col("companies"));
+        companyIds.set(key, { id: r.id, name: c.name, type: c.type });
+        ops.push((b) => b.set(r, { name: c.name, type: c.type, industry: "", website: "", email: "", phone: "",
+          city: c.city || "", state: c.state || "", country: c.country || "", notes: "",
+          source: "csv-import", createdAt: serverTimestamp(), updatedAt: serverTimestamp(), createdBy: state.user.uid }));
+      }
+      for (const [id, type] of plan.upgrades) {
+        ops.push((b) => b.update(ref("companies", id), { type, updatedAt: serverTimestamp() }));
+        state.contacts.filter((x) => x.companyId === id && x.status === "prospect" && !plan.contacts.some((p) => p.existingId === x.id))
+          .forEach((x) => ops.push((b) => b.update(ref("contacts", x.id), { status: type })));
+      }
+      for (const c of plan.contacts) {
+        const co = c.companyKey ? companyIds.get(c.companyKey) : null;
+        const data = {
+          name: c.name, title: c.title, email: c.email, phone: c.phone, mobile: c.mobile,
+          city: c.city || co?.city || "", state: c.state || co?.state || "", country: c.country || co?.country || "",
+          status: c.status, companyId: co?.id || "", companyName: co?.name || "",
+        };
+        if (c.existingId) {
+          // fill in and correct details, but never blank out a field the file leaves empty
+          const patch = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== ""));
+          // imports can promote a prospect to a client, but never demote a client
+          const current = state.contacts.find((x) => x.id === c.existingId);
+          if (current?.status === "client" && patch.status === "prospect") delete patch.status;
+          ops.push((b) => b.update(ref("contacts", c.existingId), { ...patch, updatedAt: serverTimestamp() }));
+        } else {
+          const r = doc(col("contacts"));
+          ops.push((b) => b.set(r, { ...data, source: "csv-import", createdAt: serverTimestamp(), updatedAt: serverTimestamp(), createdBy: state.user.uid }));
+        }
+      }
+      for (let i = 0; i < ops.length; i += 400) {
+        const b = writeBatch(db);
+        ops.slice(i, i + 400).forEach((op) => op(b));
+        await b.commit();
+        onProgress(Math.min(i + 400, ops.length), ops.length);
+      }
+    }
+
+    function downloadTemplate() {
+      const csv = "Name,Title,Company,Email,Phone,Mobile,City,State,Country,Status\n" +
+        "Priya Sharma,Head of Marketing,Organic OTC,priya@example.com,+91 124 400 1100,+91 98110 22334,Gurugram,Haryana,India,Client\n" +
+        "Omar Haddad,General Manager,Desert Rose Hospitality,omar@example.ae,+971 4 555 0101,+971 55 123 4567,Dubai,Dubai,UAE,Prospect\n";
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      a.download = "chalanas-directory-template.csv";
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+
+    function openImport() {
+      if (!isAdmin()) { toast("Only workspace admins can import contacts."); return; }
+      const d = $("drawer");
+      d.innerHTML = `
+        <header><h2 id="drawerTitle">Import contacts</h2><button class="icon-btn" type="button" data-close aria-label="Close">×</button></header>
+        <form id="drawerForm" novalidate>
+          <p class="muted" style="margin:0 0 16px">Upload a CSV exported from Excel, Google Sheets or another CRM. Companies that don't exist yet are created as clients or prospects from the Status column.</p>
+          <label class="drop" id="impDrop">
+            <input id="impFile" type="file" accept=".csv,text/csv">
+            <strong>Choose a CSV file</strong><span>or drag it here</span>
+          </label>
+          <p class="imp-note">Columns it reads: Name, Title, Company, Email, Phone, Mobile, City, State, Country, Status (Client or Prospect).
+            <button class="link-btn" type="button" id="impTemplate">Download a template</button></p>
+          <div class="f" style="margin-top:18px"><label>Add everyone in this file as</label>
+            <div class="seg" role="radiogroup" aria-label="Add everyone in this file as">
+              <label><input type="radio" name="impAs" value="file" checked><span>Use Status column</span></label>
+              <label><input type="radio" name="impAs" value="client"><span>Clients</span></label>
+              <label><input type="radio" name="impAs" value="prospect"><span>Prospects</span></label>
+            </div>
+            <p class="hint" id="impAsHint">Rows without a status are added as prospects.</p>
+          </div>
+          <div id="impResult"></div>
+          <p class="msg" id="drawerMsg" role="status" aria-live="polite"></p>
+        </form>
+        <footer><span class="spacer"></span><button class="btn" type="button" data-close>Cancel</button><button class="btn primary" type="button" id="impGo" disabled>Import</button></footer>`;
+      $("scrim").hidden = false; d.hidden = false;
+      const lastFocus = document.activeElement;
+      const close = () => { d.hidden = true; $("scrim").hidden = true; d.innerHTML = ""; lastFocus?.focus?.(); route(true); };
+      d.querySelectorAll("[data-close]").forEach((b) => (b.onclick = close));
+      $("scrim").onclick = close;
+      d.onkeydown = (e) => { if (e.key === "Escape") close(); };
+      $("impTemplate").onclick = downloadTemplate;
+      d.querySelector(".drop").focus?.();
+
+      let plan = null, parsed = null, fileName = "";
+      const msg = (t, ok = false) => { $("drawerMsg").textContent = t; $("drawerMsg").className = "msg " + (t ? (ok ? "ok" : "err") : ""); };
+
+      function load(file) {
+        if (!file) return;
+        if (!/\.csv$/i.test(file.name) && file.type !== "text/csv") { msg("Choose a .csv file. In Excel, use File → Save As → CSV."); return; }
+        const reader = new FileReader();
+        reader.onload = () => {
+          parsed = mapRows(parseCSV(String(reader.result)));
+          fileName = file.name;
+          if (!parsed.error) {
+            // no Status column: default the choice to Prospects; otherwise use the file
+            const hasStatus = parsed.mapped.status > -1;
+            d.querySelector(`input[name=impAs][value=${hasStatus ? "file" : "prospect"}]`).checked = true;
+            d.querySelector("input[name=impAs][value=file]").disabled = !hasStatus;
+            $("impAsHint").textContent = hasStatus ? "Rows without a status are added as prospects." : "This file has no Status column, so choose Clients or Prospects.";
+          }
+          render();
+        };
+        reader.readAsText(file);
+      }
+      function render() {
+        if (!parsed) return;
+        const { rows, mapped, error } = parsed;
+        const file = { name: fileName };
+          plan = null; $("impGo").disabled = true; $("impResult").innerHTML = "";
+          if (error) { msg(error); return; }
+          msg("");
+          const as = d.querySelector("input[name=impAs]:checked").value;
+          plan = planImport(rows.map((r) => ({ ...r })), as === "file" ? "" : as);
+          const c = plan.counts;
+          const found = Object.entries(mapped).filter(([, i]) => i > -1).map(([k]) => k);
+          const labels = { name: "Name", firstName: "First name", lastName: "Last name", email: "Email", phone: "Phone", mobile: "Mobile", company: "Company", title: "Title", city: "City", state: "State", country: "Country", location: "Location", status: "Status" };
+          const sample = plan.contacts.slice(0, 5);
+          $("impResult").innerHTML = `
+            <ul class="imp-summary">
+              <li><strong>${nf.format(c.added)}</strong><span>new contacts</span></li>
+              <li><strong>${nf.format(c.updated)}</strong><span>existing contacts updated</span></li>
+              <li><strong>${nf.format(c.newClients)}</strong><span>new clients</span></li>
+              <li><strong>${nf.format(c.newProspects)}</strong><span>new prospects</span></li>
+            </ul>
+            <p class="imp-note">Existing contacts are matched by email (or by name and company) and updated rather than duplicated. Imports can turn prospects into clients but never the reverse.</p>
+            ${c.upgraded ? `<p class="imp-note">${nf.format(c.upgraded)} existing ${c.upgraded === 1 ? "prospect becomes a client" : "prospects become clients"} because the file marks their contacts as clients.</p>` : ""}
+            ${c.invalidEmail ? `<p class="imp-note">${nf.format(c.invalidEmail)} invalid email ${c.invalidEmail === 1 ? "address was" : "addresses were"} left blank.</p>` : ""}
+            <p class="imp-cols">Columns found in ${esc(file.name)}: ${found.map((k) => `<code>${labels[k]}</code>`).join(" ")}</p>
+            <div class="imp-preview"><table><thead><tr><th>Name</th><th>Company</th><th>Email</th><th>Location</th><th>Status</th></tr></thead><tbody>${
+              sample.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.company)}</td><td>${esc(r.email)}</td><td>${esc([r.city, r.state, r.country].filter(Boolean).join(", "))}</td><td>${tag(r.status)}</td></tr>`).join("")
+            }</tbody></table></div>
+            ${plan.contacts.length > 5 ? `<p class="imp-note">Showing 5 of ${nf.format(plan.contacts.length)} rows.</p>` : ""}`;
+          $("impGo").disabled = !plan.contacts.length;
+          $("impGo").textContent = `Import ${nf.format(plan.contacts.length)} ${plan.contacts.length === 1 ? "contact" : "contacts"}`;
+      }
+      d.querySelectorAll("input[name=impAs]").forEach((r) => r.addEventListener("change", render));
+      $("impFile").onchange = (e) => load(e.target.files[0]);
+      const drop = $("impDrop");
+      ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+      ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+      drop.addEventListener("drop", (e) => load(e.dataTransfer.files[0]));
+
+      $("impGo").onclick = async () => {
+        if (!plan) return;
+        $("impGo").disabled = true;
+        try {
+          await runImport(plan, (done, total) => msg(`Importing… ${Math.round((done / total) * 100)}%`, true));
+          const c = plan.counts;
+          close();
+          toast(`Imported ${nf.format(c.contacts)} contacts${c.newClients + c.newProspects ? `, ${nf.format(c.newClients + c.newProspects)} new companies` : ""}`);
+        } catch (err) {
+          console.error(err);
+          msg("The import stopped part-way. Rows already saved are kept; check the Directory, then import the file again to finish.");
+          $("impGo").disabled = false;
+        }
+      };
     }
 
     // ---------- reports ----------
