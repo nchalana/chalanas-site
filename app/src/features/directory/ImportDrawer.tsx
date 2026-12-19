@@ -1,0 +1,97 @@
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import type { Status } from "@/lib/types";
+import { fmtNum } from "@/lib/format";
+import { Button, Drawer, Field, Msg, Seg, Tag } from "@/ui";
+import { downloadTemplate, FIELD_LABELS, parseFile, planImport, runImport, type Parsed } from "./importer";
+
+type As = "file" | Status;
+
+export default function ImportDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [parsed, setParsed] = useState<Parsed | null>(null);
+  const [fileName, setFileName] = useState("");
+  const [as, setAs] = useState<As>("file");
+  const [msg, setMsg] = useState<{ text: string; ok?: boolean }>({ text: "" });
+  const [busy, setBusy] = useState(false);
+  const [over, setOver] = useState(false);
+
+  const plan = useMemo(() => (parsed && !parsed.error ? planImport(parsed.rows, as === "file" ? "" : as) : null), [parsed, as]);
+  const close = () => { setParsed(null); setFileName(""); setMsg({ text: "" }); setAs("file"); onClose(); };
+
+  const load = (file?: File) => {
+    if (!file) return;
+    if (!/\.csv$/i.test(file.name) && file.type !== "text/csv") { setMsg({ text: "Choose a .csv file. In Excel, use File → Save As → CSV." }); return; }
+    file.text().then((text) => {
+      const p = parseFile(text);
+      setParsed(p); setFileName(file.name);
+      setAs(p.hasStatus ? "file" : "prospect");
+      setMsg({ text: p.error });
+    });
+  };
+
+  const go = async () => {
+    if (!plan) return;
+    setBusy(true);
+    try {
+      await runImport(plan, (d, t) => setMsg({ text: `Importing… ${Math.round((d / t) * 100)}%`, ok: true }));
+      const c = plan.counts;
+      toast(`Imported ${fmtNum(c.contacts)} contacts${c.newClients + c.newProspects ? `, ${fmtNum(c.newClients + c.newProspects)} new companies` : ""}`);
+      close();
+    } catch (e) {
+      console.error(e);
+      setMsg({ text: "The import stopped part-way. Rows already saved are kept; check the Directory, then import the file again to finish." });
+    }
+    setBusy(false);
+  };
+
+  const c = plan?.counts;
+  return (
+    <Drawer open={open} onClose={close} title="Import contacts" wide
+      footer={<><span className="flex-1" /><Button onClick={close}>Cancel</Button>
+        <Button variant="primary" busy={busy} disabled={!plan?.contacts.length} onClick={go}>{plan ? `Import ${fmtNum(plan.contacts.length)} ${plan.contacts.length === 1 ? "contact" : "contacts"}` : "Import"}</Button></>}>
+      <p className="mb-4 text-slate">Upload a CSV exported from Excel, Google Sheets or another CRM. Companies that don't exist yet are created as clients or prospects.</p>
+      <label onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); load(e.dataTransfer.files[0]); }}
+        className={`relative block cursor-pointer rounded-[22px] px-5 py-8 text-center pressed ${over ? "ring-3 ring-ink-soft/30" : ""}`}>
+        <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => load(e.target.files?.[0])} />
+        <strong className="block">{fileName || "Choose a CSV file"}</strong><span className="text-sm text-slate">{fileName ? "Choose another file" : "or drag it here"}</span>
+      </label>
+      <p className="mt-3.5 text-[13.5px] text-slate">Columns it reads: Name, Title, Company, Email, Phone, Mobile, City, State, Country, Status (Client or Prospect).{" "}
+        <Button variant="ghost" className="!h-auto !p-0 !text-sm" onClick={downloadTemplate}>Download a template</Button></p>
+
+      <Field label="Add everyone in this file as" className="mt-5" hint={parsed && !parsed.hasStatus ? "This file has no Status column, so choose Clients or Prospects." : "Rows without a status are added as prospects."}>
+        <SegWithDisabled value={as} onChange={setAs} fileDisabled={Boolean(parsed && !parsed.hasStatus)} />
+      </Field>
+
+      {plan && c && (
+        <>
+          <ul className="mt-5 grid grid-cols-2 gap-3">
+            {[[c.added, "new contacts"], [c.updated, "existing contacts updated"], [c.newClients, "new clients"], [c.newProspects, "new prospects"]].map(([n, l]) => (
+              <li key={l as string} className="rounded-[18px] px-4 py-3.5 clay-sm"><strong className="wdth-80 block text-2xl leading-tight font-bold">{fmtNum(n as number)}</strong><span className="text-[13px] text-slate">{l}</span></li>
+            ))}
+          </ul>
+          <p className="mt-3.5 text-[13.5px] text-slate">Existing contacts are matched by email (or by name and company) and updated rather than duplicated. Imports can turn prospects into clients but never the reverse.</p>
+          {c.upgraded > 0 && <p className="mt-2 text-[13.5px] text-slate">{fmtNum(c.upgraded)} existing {c.upgraded === 1 ? "prospect becomes a client" : "prospects become clients"}.</p>}
+          {c.invalidEmail > 0 && <p className="mt-2 text-[13.5px] text-slate">{fmtNum(c.invalidEmail)} invalid email {c.invalidEmail === 1 ? "address was" : "addresses were"} left blank.</p>}
+          <p className="mt-3 text-[13.5px] text-slate">Columns found: {parsed!.found.map((k) => <code key={k} className="mr-1 rounded-md bg-paper px-1.5 text-[12.5px]">{FIELD_LABELS[k]}</code>)}</p>
+          <div className="mt-3.5 overflow-x-auto rounded-[16px] pressed">
+            <table className="w-full text-[13px]">
+              <thead><tr>{["Name", "Company", "Email", "Location", "Status"].map((h) => <th key={h} className="border-b border-line px-2.5 py-2 text-left font-semibold whitespace-nowrap text-slate">{h}</th>)}</tr></thead>
+              <tbody>{plan.contacts.slice(0, 5).map((r, i) => (
+                <tr key={i}><td className="px-2.5 py-2 whitespace-nowrap">{r.name}</td><td className="px-2.5 py-2 whitespace-nowrap">{r.company}</td><td className="px-2.5 py-2 whitespace-nowrap">{r.email}</td>
+                  <td className="px-2.5 py-2 whitespace-nowrap">{[r.city, r.state, r.country].filter(Boolean).join(", ")}</td><td className="px-2.5 py-2"><Tag status={r.status} /></td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+          {plan.contacts.length > 5 && <p className="mt-2 text-[13.5px] text-slate">Showing 5 of {fmtNum(plan.contacts.length)} rows.</p>}
+        </>
+      )}
+      <div className="mt-3"><Msg text={msg.text} ok={msg.ok} /></div>
+    </Drawer>
+  );
+}
+
+function SegWithDisabled({ value, onChange, fileDisabled }: { value: As; onChange: (v: As) => void; fileDisabled: boolean }) {
+  // "Use Status column" can't be chosen when the file has no Status column
+  const options: [As, string][] = fileDisabled ? [["client", "Clients"], ["prospect", "Prospects"]] : [["file", "Use Status column"], ["client", "Clients"], ["prospect", "Prospects"]];
+  return <Seg label="Add everyone in this file as" value={value} onChange={onChange} options={options} />;
+}

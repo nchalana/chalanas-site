@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+/* ---------- Chalanas design tokens (claymorphism) ---------- */
+@theme {
+  --font-sans: "Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-ink: #18214a;
+  --color-ink-soft: #2a3570;
+  --color-ink-deep: #121938;
+  --color-paper: #eceef7;
+  --color-clay: #f6f7fc;
+  --color-marigold: #e9a31b;
+  --color-slate: #5a6378;
+  --color-line: #dce0ee;
+  --color-danger: #b42318;
+  --color-ok: #17703a;
+  --color-mint: #d7f2e3;
+  --color-peach: #ffe7cc;
+  --color-lav: #e4e3fb;
+  --color-sky: #dcebfb;
+  --color-rose: #f6dada;
+
+  --radius-clay: 28px;
+  --radius-pill: 16px;
+
+  --shadow-clay: 10px 12px 24px rgb(150 158 196 / 0.42), -8px -8px 20px rgb(255 255 255 / 0.95),
+    inset 2px 2px 3px rgb(255 255 255 / 0.8), inset -3px -4px 8px rgb(150 158 196 / 0.18);
+  --shadow-clay-sm: 6px 7px 14px rgb(150 158 196 / 0.38), -5px -5px 12px rgb(255 255 255 / 0.9),
+    inset 1px 1px 2px rgb(255 255 255 / 0.8), inset -2px -3px 5px rgb(150 158 196 / 0.16);
+  --shadow-press: inset 5px 5px 10px rgb(150 158 196 / 0.45), inset -5px -5px 10px rgb(255 255 255 / 0.9);
+  --shadow-ink: 7px 9px 18px rgb(24 33 74 / 0.32), inset 2px 3px 4px rgb(255 255 255 / 0.28), inset -3px -5px 8px rgb(0 0 0 / 0.28);
+  --shadow-ink-press: inset 4px 5px 10px rgb(0 0 0 / 0.35), inset -2px -2px 4px rgb(255 255 255 / 0.15);
+  --shadow-drawer: -14px 0 40px rgb(60 66 110 / 0.25), inset 2px 2px 3px rgb(255 255 255 / 0.8);
+
+  --animate-spin-slow: spin 0.7s linear infinite;
+}
+
+/* ---------- clay utilities ---------- */
+@utility clay {
+  background-color: var(--color-clay);
+  box-shadow: var(--shadow-clay);
+  border-radius: var(--radius-clay);
+}
+@utility clay-sm {
+  background-color: var(--color-clay);
+  box-shadow: var(--shadow-clay-sm);
+}
+@utility pressed {
+  background-color: var(--color-paper);
+  box-shadow: var(--shadow-press);
+}
+@utility ink-clay {
+  background-image: linear-gradient(150deg, #3a48a6 0%, #222c6b 60%, #18214a 100%);
+  box-shadow: var(--shadow-ink);
+  color: #fff;
+}
+@utility wdth-80 {
+  font-variation-settings: "wdth" 80;
+}
+@utility wdth-88 {
+  font-variation-settings: "wdth" 88;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-marigold);
+    outline-offset: 2px;
+  }
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation-duration: 1.5s !important;
+  }
+}
