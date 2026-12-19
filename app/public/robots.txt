@@ -1,0 +1,10 @@
+# Search engines and AI assistants are welcome on the public pages.
+# The app behind sign-in has nothing to index.
+User-agent: *
+Allow: /
+Disallow: /app
+Disallow: /login
+Disallow: /unsubscribe
+Disallow: /oauth/
+
+Sitemap: https://chalanas.in/sitemap.xml
