@@ -68,7 +68,7 @@ export default function AppShell() {
       <nav aria-label="Main" className={cx(
         "ink-clay fixed top-0 bottom-0 left-0 z-45 flex w-[270px] flex-col overflow-y-auto rounded-r-[28px] px-3.5 py-5 transition-transform md:sticky md:top-3.5 md:m-3.5 md:mr-0 md:h-[calc(100vh-28px)] md:w-auto md:translate-x-0 md:rounded-[30px]",
         sideOpen ? "translate-x-0" : "-translate-x-[calc(100%+40px)] md:translate-x-0")}>
-        <NavLink to="/app" className="wdth-80 block px-2.5 pb-6 text-2xl font-bold tracking-tight text-white after:mt-1 after:block after:h-[3px] after:w-[26px] after:rounded after:bg-marigold">Chalanas</NavLink>
+        <NavLink to="/app" aria-label="Chalanas home" className="block px-2.5 pb-6"><img src="/chalanas-logo-white.svg" alt="Chalanas" width="144" height="32" className="block h-8 w-auto" /></NavLink>
         <ul className="space-y-px">
           {NAV.map((item) => (
             <li key={item.to}>

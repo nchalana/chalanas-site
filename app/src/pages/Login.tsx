@@ -99,9 +99,7 @@ export default function Login() {
       <aside aria-hidden className="ink-clay relative flex min-h-[200px] flex-col justify-between overflow-hidden rounded-[28px] px-6 py-6 md:rounded-[36px] md:px-12 md:py-10">
         <Globe className="absolute inset-0 size-full" />
         <p className="pointer-events-none relative text-[15px] font-medium text-white/80">chalanas.in</p>
-        <p className="wdth-80 pointer-events-none relative text-[clamp(56px,8.4vw,150px)] leading-[0.86] font-extrabold tracking-[-0.035em] text-white">
-          Chalanas<span className="mt-3.5 block h-1.5 w-[1.1em] rounded bg-marigold md:mt-5" />
-        </p>
+        <img src="/chalanas-logo-white.svg" alt="Chalanas" width="216" height="48" className="pointer-events-none relative block h-auto w-[clamp(200px,34vw,520px)]" />
       </aside>
 
       <main className="flex items-start justify-center pb-8 md:items-center md:p-6">
