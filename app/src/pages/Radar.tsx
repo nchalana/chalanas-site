@@ -60,14 +60,16 @@ export default function Radar() {
 
   const search = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!q.trim()) return setMsg({ text: "Describe the companies to find." });
-    if (!where.trim()) return setMsg({ text: "Add a location." });
+    const loc = where.trim() || quickPlaces(profile)[0] || "";
+    if (!loc) return setMsg({ text: "Add a location." });
+    if (!where.trim()) setWhere(loc);
     setBusy(true); setMsg({ text: "Searching Google Maps…", ok: true });
     try {
-      const d = await callFn<{ searchId: string; results: Result[]; quota: Quota }>("radarSearch", { query: q.trim(), location: where.trim(), limit: Number(n) });
-      set((s) => ({ searchId: d.searchId, query: q.trim(), location: where.trim(), results: d.results, selected: [],
+      const d = await callFn<{ searchId: string; query?: string; results: Result[]; quota: Quota }>("radarSearch", { query: q.trim(), location: loc, limit: Number(n) });
+      const label = d.query || q.trim() || "All industries";
+      set((s) => ({ searchId: d.searchId, query: label, location: loc, results: d.results, selected: [],
         quota: s.quota ? { ...s.quota, searches: d.quota.searches } : d.quota,
-        history: [{ id: d.searchId, query: q.trim(), location: where.trim(), count: d.results.length, investigated: 0 }, ...s.history] }));
+        history: [{ id: d.searchId, query: label, location: loc, count: d.results.length, investigated: 0 }, ...s.history] }));
       setMsg({ text: "" });
     } catch (err) { setMsg({ text: errorMessage(err, "The search didn't work. Try again.") }); }
     setBusy(false);
@@ -77,7 +79,7 @@ export default function Radar() {
     try {
       const d = await callFn<{ searchId: string; query: string; location: string; results: Result[] }>("radarLoad", { searchId: id });
       set({ searchId: d.searchId, query: d.query, location: d.location, results: d.results, selected: [] });
-      setQ(d.query); setWhere(d.location);
+      setQ(d.query.startsWith("All industries") ? "" : d.query); setWhere(d.location);
     } catch (err) { toast(errorMessage(err, "Couldn't open that search.")); }
   };
 
@@ -151,8 +153,8 @@ export default function Radar() {
 
       <form onSubmit={search} noValidate className="mb-5 rounded-[var(--radius-clay)] p-5 clay sm:p-6">
         <div className="grid items-end gap-3.5 sm:grid-cols-2 lg:grid-cols-[2fr_1.4fr_0.7fr_1.3fr]">
-          <Field label="Companies to find" htmlFor="r_q"><Input id="r_q" placeholder="e.g. logistics companies, dental clinics, CA firms" value={q} onChange={(e) => setQ(e.target.value)} /></Field>
-          <Field label="Location" htmlFor="r_loc"><Input id="r_loc" list="r_places" placeholder="e.g. Gurugram, Dubai, Texas" value={where} onChange={(e) => setWhere(e.target.value)} /></Field>
+          <Field label={<>Companies to find <span className="font-normal text-slate">(optional)</span></>} htmlFor="r_q"><Input id="r_q" placeholder="All industries, or e.g. logistics companies" value={q} onChange={(e) => setQ(e.target.value)} /></Field>
+          <Field label="Location" htmlFor="r_loc"><Input id="r_loc" list="r_places" placeholder={quickPlaces(profile)[0] ? `${quickPlaces(profile)[0]} (top priority)` : "e.g. Gurugram, Dubai, Texas"} value={where} onChange={(e) => setWhere(e.target.value)} /></Field>
           <datalist id="r_places">{quickPlaces(profile).map((x) => <option key={x} value={x} />)}</datalist>
           <Field label="How many" htmlFor="r_n"><Select id="r_n" value={n} onChange={(e) => setN(e.target.value)}><option>20</option><option>40</option><option>60</option></Select></Field>
           <Field label="Target revenue">
@@ -182,7 +184,7 @@ export default function Radar() {
           <span>Recent searches:</span>
           {R.history.slice(0, 8).map((h) => (
             <button key={h.id} type="button" onClick={() => load(h.id)} title={`${h.investigated} of ${h.count} investigated`}
-              className={cx("rounded-[12px] px-3 py-1.5 font-semibold text-ink clay-sm", h.id === R.searchId && "ring-2 ring-ink-soft/40")}>{h.query} · {h.location} ({h.count})</button>
+              className={cx("rounded-[12px] px-3 py-1.5 font-semibold text-ink clay-sm", h.id === R.searchId && "ring-2 ring-ink-soft/40")}>{h.query.startsWith("All industries") ? "All industries" : h.query} · {h.location} ({h.count})</button>
           ))}
         </div>
       )}
@@ -190,6 +192,7 @@ export default function Radar() {
       {R.searchId && !R.results.length && <div className="clay"><Empty title="No companies found">Try a broader description or a larger area.</Empty></div>}
       {R.results.length > 0 && (
         <>
+          <p className="mb-3 text-[13.5px] text-slate"><b className="text-ink">{R.query}</b> in {R.location}{R.query.startsWith("All industries") && ". Search again for the next sectors."}</p>
           <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2.5">
             <Checkbox label={`Select all (${rows.length})`} checked={sel.length > 0 && sel.length === rows.length} onChange={(e) => set((s) => ({ selected: e.target.checked ? [...new Set([...s.selected, ...rows.map((r) => r.placeId)])] : s.selected.filter((id) => !rows.some((r) => r.placeId === id)) }))} />
             <Button size="sm" disabled={!sel.length || !!progress} onClick={() => investigate(sel)}>Investigate selected{sel.length ? ` (${sel.length})` : ""}</Button>

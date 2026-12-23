@@ -101,40 +101,58 @@ async function placesAuth() {
   return { Authorization: `Bearer ${saToken.value}`, "X-Goog-User-Project": PROJECT };
 }
 
+// Sectors Radar works through, a few per search, when no industry is given.
+const ALL_INDUSTRIES = ["manufacturing companies", "IT services companies", "logistics companies", "hospitals and healthcare groups",
+  "real estate developers", "financial services firms", "engineering companies", "pharmaceutical companies", "construction companies",
+  "education institutions", "hotel and hospitality groups", "retail chains", "textile and apparel companies", "automotive companies",
+  "chemical companies", "food processing companies", "consulting firms", "energy and power companies", "telecom companies", "FMCG companies",
+  "trading and import export companies", "media and advertising agencies", "agriculture companies", "aviation companies"];
+
 // ---------- 1. Discover ----------
 exports.radarSearch = onCall({ region: REGION, secrets: [ENC_SECRET], timeoutSeconds: 60 }, async (request) => {
   const { wid, uid } = await workspaceFor(request);
   const query = String(request.data?.query || "").trim().slice(0, 120);
   const location = String(request.data?.location || "").trim().slice(0, 120);
   const limit = [20, 40, 60].includes(Number(request.data?.limit)) ? Number(request.data.limit) : 20;
-  if (!query) throw new HttpsError("invalid-argument", "Describe the kind of companies to find, like \"logistics companies\".");
   if (!location) throw new HttpsError("invalid-argument", "Add a city, region or country to search in.");
 
   const auth = await placesAuth();
   const quota = await useQuota(wid, "searches", 1);
+  // No industry given = all industries: each search covers the next few sectors for this location, in turn.
+  let queries = [{ q: query, n: limit }], label = query;
+  if (!query) {
+    const rotRef = db().doc(`workspaces/${wid}/private/radarRotation`);
+    const key = location.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80) || "x";
+    const at = Number((await rotRef.get()).data()?.[key]) || 0;
+    const per = 4, picks = Array.from({ length: per }, (_, i) => ALL_INDUSTRIES[(at + i) % ALL_INDUSTRIES.length]);
+    queries = picks.map((q) => ({ q, n: Math.ceil(limit / per) }));
+    label = `All industries: ${picks.join(", ")}`;
+    await rotRef.set({ [key]: (at + per) % ALL_INDUSTRIES.length }, { merge: true });
+  }
 
   const fields = ["id", "displayName", "formattedAddress", "addressComponents", "internationalPhoneNumber", "nationalPhoneNumber",
     "websiteUri", "rating", "userRatingCount", "primaryTypeDisplayName", "googleMapsUri", "businessStatus"].map((f) => "places." + f).join(",") + ",nextPageToken";
-  const places = [];
-  let pageToken = "";
-  while (places.length < limit) {
-    const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
-      method: "POST",
-      headers: { "content-type": "application/json", ...auth, "X-Goog-FieldMask": fields },
-      body: JSON.stringify({ textQuery: `${query} in ${location}`, pageSize: 20, ...(pageToken ? { pageToken } : {}) }),
-    });
-    const b = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      logger.error("Places search failed", { status: r.status, message: b.error?.message });
-      throw new HttpsError("unavailable", r.status === 403 ? (auth["X-Goog-Api-Key"] ? "Google rejected the Maps key. Check the Places API (New) is enabled for it." : "Google Maps refused Radar's sign-in. Give the project's service account the Service Usage Consumer role.") : "Google Maps search isn't responding. Try again shortly.");
+  const places = [], seen = new Set();
+  for (const { q, n } of queries) {
+    let pageToken = "", got = 0;
+    while (got < n) {
+      const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...auth, "X-Goog-FieldMask": fields },
+        body: JSON.stringify({ textQuery: `${q} in ${location}`, pageSize: Math.min(20, n - got), ...(pageToken ? { pageToken } : {}) }),
+      });
+      const b = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        logger.error("Places search failed", { status: r.status, message: b.error?.message });
+        throw new HttpsError("unavailable", r.status === 403 ? (auth["X-Goog-Api-Key"] ? "Google rejected the Maps key. Check the Places API (New) is enabled for it." : "Google Maps refused Radar's sign-in. Give the project's service account the Service Usage Consumer role.") : "Google Maps search isn't responding. Try again shortly.");
+      }
+      for (const p of b.places || []) if (!seen.has(p.id)) { seen.add(p.id); places.push(p); got++; }
+      if (!b.nextPageToken || !(b.places || []).length) break;
+      pageToken = b.nextPageToken;
+      await new Promise((res) => setTimeout(res, 300));
     }
-    places.push(...(b.places || []));
-    if (!b.nextPageToken) break;
-    pageToken = b.nextPageToken;
-    await new Promise((res) => setTimeout(res, 300));
   }
 
-  const profile = await loadProfile(wid);
   // flag companies already in this workspace
   const existing = await db().collection(`workspaces/${wid}/companies`).get();
   const byDomain = new Map(), byName = new Map();
@@ -159,8 +177,8 @@ exports.radarSearch = onCall({ region: REGION, secrets: [ENC_SECRET], timeoutSec
   }).map((x) => ({ ...x, regionTier: profile.tiers.length ? regionTierOf(x, profile) : null }));
 
   const ref = db().collection(`workspaces/${wid}/radarSearches`).doc();
-  await ref.set({ query, location, limit, results, createdBy: uid, createdAt: FieldValue.serverTimestamp() });
-  return { searchId: ref.id, results, quota: { searches: quota } };
+  await ref.set({ query: label, location, limit, results, createdBy: uid, createdAt: FieldValue.serverTimestamp() });
+  return { searchId: ref.id, query: label, results, quota: { searches: quota } };
 });
 
 // ---------- 2. Investigate (website) ----------
