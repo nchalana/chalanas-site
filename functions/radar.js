@@ -153,6 +153,7 @@ exports.radarSearch = onCall({ region: REGION, secrets: [ENC_SECRET], timeoutSec
     }
   }
 
+  const profile = await loadProfile(wid);
   // flag companies already in this workspace
   const existing = await db().collection(`workspaces/${wid}/companies`).get();
   const byDomain = new Map(), byName = new Map();
