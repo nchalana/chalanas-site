@@ -22,11 +22,11 @@ interface Result {
 interface Quota { searches: { used: number; cap: number }; investigations: { used: number; cap: number } }
 interface Hist { id: string; query: string; location: string; count: number; investigated: number }
 
-const useRadar = create<{ searchId: string | null; query: string; location: string; results: Result[]; selected: string[]; enabled: boolean | null; team: boolean; quota: Quota | null; history: Hist[] }>(() => ({
+const useRadar = create<{ searchId: string | null; query: string; location: string; tier?: number | null; results: Result[]; selected: string[]; enabled: boolean | null; team: boolean; quota: Quota | null; history: Hist[] }>(() => ({
   searchId: null, query: "", location: "", results: [], selected: [], enabled: null, team: false, quota: null, history: [],
 }));
 const set = useRadar.setState;
-const REV_OPTS: [number, string][] = [[5e5, "$500k"], [1e6, "$1M"], [5e6, "$5M"], [10e6, "$10M"], [25e6, "$25M"], [50e6, "$50M"], [100e6, "$100M"], [250e6, "$250M"], [1e9, "$1B"]];
+const REV_OPTS: [number, string][] = [[5e5, "$500k"], [1e6, "$1M"], [5e6, "$5M"], [10e6, "$10M"], [25e6, "$25M"], [50e6, "$50M"], [60e6, "$60M (₹500 Cr)"], [100e6, "$100M"], [250e6, "$250M"], [1e9, "$1B"]];
 const pref = (k: string, d = "") => lsGet(k, d);
 
 export default function Radar() {
@@ -38,6 +38,10 @@ export default function Radar() {
   const [min, setMin] = useState(+pref("radarMin", "5000000")), [max, setMax] = useState(+pref("radarMax", "50000000"));
   const [offer, setOffer] = useState(pref("radarOffer"));
   useEffect(() => { if (!offer && profile?.offer) setOffer(profile.offer); }, [profile?.offer]); // eslint-disable-line react-hooks/exhaustive-deps
+  // start the revenue range at the targeting's minimum company size, unless the user has picked their own
+  useEffect(() => {
+    if (profile?.minRevenue && !lsGet("radarMinSet")) { setMin(profile.minRevenue); setMax((m) => Math.max(m, 1e9)); }
+  }, [profile?.minRevenue]);
   const [msg, setMsg] = useState<{ text: string; ok?: boolean }>({ text: "" });
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
@@ -53,6 +57,8 @@ export default function Radar() {
   useEffect(() => {
     if (R.team && isOwner && wid && workspace && !workspace.radarProfile)
       updateDoc(doc(db, "workspaces", wid), { radarProfile: CHALANAS_BRIEF }).then(() => toast("Targeting set from the Chalanas affiliate brief")).catch(() => {});
+    else if (R.team && isOwner && wid && workspace?.radarProfile && workspace.radarProfile.minRevenue === undefined)
+      updateDoc(doc(db, "workspaces", wid), { "radarProfile.minRevenue": CHALANAS_BRIEF.minRevenue }).catch(() => {});
   }, [R.team, isOwner, wid, workspace]);
 
   const setPref = (k: keyof typeof prefs, store: string, v: boolean | string) => { lsSet(store, typeof v === "boolean" ? (v ? "1" : "0") : v); setPrefs((p) => ({ ...p, [k]: v })); };
@@ -60,16 +66,15 @@ export default function Radar() {
 
   const search = async (e: React.FormEvent) => {
     e.preventDefault();
-    const loc = where.trim() || quickPlaces(profile)[0] || "";
-    if (!loc) return setMsg({ text: "Add a location." });
-    if (!where.trim()) setWhere(loc);
+    const loc = where.trim();
+    if (!loc && !profile?.regions?.length) return setMsg({ text: "Add a location." });
     setBusy(true); setMsg({ text: "Searching Google Maps…", ok: true });
     try {
-      const d = await callFn<{ searchId: string; query?: string; results: Result[]; quota: Quota }>("radarSearch", { query: q.trim(), location: loc, limit: Number(n) });
-      const label = d.query || q.trim() || "All industries";
-      set((s) => ({ searchId: d.searchId, query: label, location: loc, results: d.results, selected: [],
+      const d = await callFn<{ searchId: string; query?: string; location?: string; tier?: number | null; results: Result[]; quota: Quota }>("radarSearch", { query: q.trim(), location: loc, limit: Number(n) });
+      const label = d.query || q.trim() || "All industries", place = d.location || loc;
+      set((s) => ({ searchId: d.searchId, query: label, location: place, tier: d.tier ?? null, results: d.results, selected: [],
         quota: s.quota ? { ...s.quota, searches: d.quota.searches } : d.quota,
-        history: [{ id: d.searchId, query: label, location: loc, count: d.results.length, investigated: 0 }, ...s.history] }));
+        history: [{ id: d.searchId, query: label, location: place, count: d.results.length, investigated: 0 }, ...s.history] }));
       setMsg({ text: "" });
     } catch (err) { setMsg({ text: errorMessage(err, "The search didn't work. Try again.") }); }
     setBusy(false);
@@ -78,8 +83,8 @@ export default function Radar() {
   const load = async (id: string) => {
     try {
       const d = await callFn<{ searchId: string; query: string; location: string; results: Result[] }>("radarLoad", { searchId: id });
-      set({ searchId: d.searchId, query: d.query, location: d.location, results: d.results, selected: [] });
-      setQ(d.query.startsWith("All industries") ? "" : d.query); setWhere(d.location);
+      set({ searchId: d.searchId, query: d.query, location: d.location, tier: null, results: d.results, selected: [] });
+      setQ(d.query.startsWith("All industries") ? "" : d.query);
     } catch (err) { toast(errorMessage(err, "Couldn't open that search.")); }
   };
 
@@ -154,12 +159,12 @@ export default function Radar() {
       <form onSubmit={search} noValidate className="mb-5 rounded-[var(--radius-clay)] p-5 clay sm:p-6">
         <div className="grid items-end gap-3.5 sm:grid-cols-2 lg:grid-cols-[2fr_1.4fr_0.7fr_1.3fr]">
           <Field label={<>Companies to find <span className="font-normal text-slate">(optional)</span></>} htmlFor="r_q"><Input id="r_q" placeholder="All industries, or e.g. logistics companies" value={q} onChange={(e) => setQ(e.target.value)} /></Field>
-          <Field label="Location" htmlFor="r_loc"><Input id="r_loc" list="r_places" placeholder={quickPlaces(profile)[0] ? `${quickPlaces(profile)[0]} (top priority)` : "e.g. Gurugram, Dubai, Texas"} value={where} onChange={(e) => setWhere(e.target.value)} /></Field>
+          <Field label="Location" htmlFor="r_loc"><Input id="r_loc" list="r_places" placeholder={profile?.regions?.length ? `Next in your region tiers (starts with ${quickPlaces(profile)[0]})` : "e.g. Gurugram, Dubai, Texas"} value={where} onChange={(e) => setWhere(e.target.value)} /></Field>
           <datalist id="r_places">{quickPlaces(profile).map((x) => <option key={x} value={x} />)}</datalist>
           <Field label="How many" htmlFor="r_n"><Select id="r_n" value={n} onChange={(e) => setN(e.target.value)}><option>20</option><option>40</option><option>60</option></Select></Field>
           <Field label="Target revenue">
             <div className="flex items-center gap-2">
-              <Select aria-label="Minimum revenue" value={min} onChange={(e) => { setMin(+e.target.value); lsSet("radarMin", e.target.value); }}>{REV_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
+              <Select aria-label="Minimum revenue" value={min} onChange={(e) => { setMin(+e.target.value); lsSet("radarMin", e.target.value); lsSet("radarMinSet", "1"); }}>{REV_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
               <span className="text-slate">to</span>
               <Select aria-label="Maximum revenue" value={max} onChange={(e) => { setMax(+e.target.value); lsSet("radarMax", e.target.value); }}>{REV_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
             </div>
@@ -192,7 +197,7 @@ export default function Radar() {
       {R.searchId && !R.results.length && <div className="clay"><Empty title="No companies found">Try a broader description or a larger area.</Empty></div>}
       {R.results.length > 0 && (
         <>
-          <p className="mb-3 text-[13.5px] text-slate"><b className="text-ink">{R.query}</b> in {R.location}{R.query.startsWith("All industries") && ". Search again for the next sectors."}</p>
+          <p className="mb-3 text-[13.5px] text-slate"><b className="text-ink">{R.query}</b> in {R.location}{R.tier ? `, region tier ${R.tier}` : ""}.{!where.trim() && profile?.regions?.length ? " Search again to continue through your region tiers." : R.query.startsWith("All industries") ? " Search again for the next sectors." : ""}</p>
           <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2.5">
             <Checkbox label={`Select all (${rows.length})`} checked={sel.length > 0 && sel.length === rows.length} onChange={(e) => set((s) => ({ selected: e.target.checked ? [...new Set([...s.selected, ...rows.map((r) => r.placeId)])] : s.selected.filter((id) => !rows.some((r) => r.placeId === id)) }))} />
             <Button size="sm" disabled={!sel.length || !!progress} onClick={() => investigate(sel)}>Investigate selected{sel.length ? ` (${sel.length})` : ""}</Button>

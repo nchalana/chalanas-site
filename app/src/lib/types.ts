@@ -51,6 +51,7 @@ export interface RadarProfile {
   exception: string;
   qualifiers: string;
   english: boolean;
+  minRevenue?: number;
   enterpriseMin: number;
   midMin: number;
   regions: { name: string; places: string }[];

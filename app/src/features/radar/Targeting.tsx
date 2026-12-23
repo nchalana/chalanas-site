@@ -8,7 +8,7 @@ import { useSession } from "@/auth/session";
 import type { RadarProfile } from "@/lib/types";
 import { Button, Checkbox, Drawer, Field, Input, Msg, Select, Textarea } from "@/ui";
 
-const EMPTY: RadarProfile = { offer: "", decisionMakers: "", exception: "", qualifiers: "", english: false, enterpriseMin: 0, midMin: 0, regions: [] };
+const EMPTY: RadarProfile = { offer: "", decisionMakers: "", exception: "", qualifiers: "", english: false, minRevenue: 0, enterpriseMin: 0, midMin: 0, regions: [] };
 
 /** Chalanas's own affiliate brief, as a starting point for the Chalanas team. */
 export const CHALANAS_BRIEF: RadarProfile = {
@@ -17,6 +17,7 @@ export const CHALANAS_BRIEF: RadarProfile = {
   exception: "CXOs, VPs and directors at Fortune 500-scale multinationals",
   qualifiers: "Right decision-maker at the right company at the right time; open to a fixed retainer with 50–75% in advance; ready to start within 1 week to 1 month; ready to sign an NDA and SOW within 48–72 hours.",
   english: true,
+  minRevenue: 60_000_000,
   enterpriseMin: 5_000_000,
   midMin: 500_000,
   regions: [
@@ -27,12 +28,12 @@ export const CHALANAS_BRIEF: RadarProfile = {
   ],
 };
 
-const MONEY: [number, string][] = [[0, "Not set"], [250_000, "$250k"], [500_000, "$500k"], [1e6, "$1M"], [2e6, "$2M"], [5e6, "$5M"], [10e6, "$10M"], [25e6, "$25M"], [50e6, "$50M"], [100e6, "$100M"]];
+const MONEY: [number, string][] = [[0, "Not set"], [250_000, "$250k"], [500_000, "$500k"], [1e6, "$1M"], [2e6, "$2M"], [5e6, "$5M"], [10e6, "$10M"], [25e6, "$25M"], [50e6, "$50M"], [60e6, "$60M (₹500 Cr)"], [100e6, "$100M"], [250e6, "$250M"], [1e9, "$1B"]];
 
 export function profileSummary(p?: RadarProfile | null) {
   if (!p) return "";
   const m = (v: number) => (v >= 1e6 ? `$${v / 1e6}M` : `$${v / 1e3}k`);
-  return [p.decisionMakers && p.decisionMakers.split(",")[0].trim(), p.enterpriseMin ? `Enterprise from ${m(p.enterpriseMin)}` : "",
+  return [p.decisionMakers && p.decisionMakers.split(",")[0].trim(), p.minRevenue ? `revenue from ${MONEY.find(([v]) => v === p.minRevenue)?.[1] ?? m(p.minRevenue)}` : "", p.enterpriseMin ? `Enterprise from ${m(p.enterpriseMin)}` : "",
     p.regions?.length ? `${p.regions.length} region ${p.regions.length === 1 ? "tier" : "tiers"}` : "", p.english ? "English-speaking" : ""].filter(Boolean).join(" · ");
 }
 
@@ -72,6 +73,7 @@ export default function TargetingDrawer({ open, onClose, team }: { open: boolean
         <Field label="What you sell" htmlFor="t_offer" hint="Radar suggests which of these each company is most likely to need."><Textarea id="t_offer" rows={3} value={p.offer} onChange={(e) => upd("offer", e.target.value)} /></Field>
         <Field label="Decision-makers to reach" htmlFor="t_dm"><Input id="t_dm" placeholder="e.g. Business owner, founder, CEO, managing director" value={p.decisionMakers} onChange={(e) => upd("decisionMakers", e.target.value)} /></Field>
         <Field label="Exception" htmlFor="t_ex" hint="Other people worth reaching in some companies, if any."><Input id="t_ex" placeholder="e.g. CXOs at Fortune 500-scale multinationals" value={p.exception} onChange={(e) => upd("exception", e.target.value)} /></Field>
+        <Field label="Minimum company revenue" htmlFor="t_min" hint="Smaller companies are marked Below target size. The exception above still applies."><Select id="t_min" value={p.minRevenue ?? 0} onChange={(e) => upd("minRevenue", +e.target.value)}>{MONEY.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Enterprise: annual revenue from" htmlFor="t_ent"><Select id="t_ent" value={p.enterpriseMin} onChange={(e) => upd("enterpriseMin", +e.target.value)}>{MONEY.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
           <Field label="Mid-market: annual revenue from" htmlFor="t_mid" hint="Smaller companies are marked as short-term work only."><Select id="t_mid" value={p.midMin} onChange={(e) => upd("midMin", +e.target.value)}>{MONEY.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>

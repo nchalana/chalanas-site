@@ -55,6 +55,7 @@ async function loadProfile(wid) {
   return {
     offer: clip(p.offer, 800), decisionMakers: clip(p.decisionMakers, 300), exception: clip(p.exception, 300),
     qualifiers: clip(p.qualifiers, 800), english: p.english === true,
+    minRevenue: Number(p.minRevenue) > 0 ? Number(p.minRevenue) : 0,
     enterpriseMin: Number(p.enterpriseMin) > 0 ? Number(p.enterpriseMin) : 0, midMin: Number(p.midMin) > 0 ? Number(p.midMin) : 0,
     tiers,
   };
@@ -77,9 +78,19 @@ function regionTierOf(r, profile) {
   }
   return catchAll;
 }
+/** The places to search, in priority order: every place of tier 1, then tier 2, and so on. */
+function tierPlaces(profile) {
+  const out = [];
+  profile.tiers.forEach((t, i) => t.places.replace(/[()]/g, ",").split(/[,;\n]/).map((x) => x.replace(/^\s*(then|and)\s+/i, "").trim())
+    .filter((x) => x.length > 1 && !/\b(any|other|worldwide|anywhere|rest|global)\b/i.test(x))
+    .forEach((place) => out.push({ place, tier: i + 1, tierName: t.name })));
+  return out;
+}
 function revenueTierOf(rev, profile) {
-  if (!rev || !profile.enterpriseMin) return "";
+  if (!rev || (!profile.enterpriseMin && !profile.minRevenue)) return "";
   const mid = (rev.min + rev.max) / 2;
+  if (profile.minRevenue && mid < profile.minRevenue) return "Below target size";
+  if (!profile.enterpriseMin) return "Target size";
   if (mid >= profile.enterpriseMin) return "Enterprise";
   if (profile.midMin && mid >= profile.midMin) return "Mid-market";
   return "Short-term only";
@@ -112,23 +123,40 @@ const ALL_INDUSTRIES = ["manufacturing companies", "IT services companies", "log
 exports.radarSearch = onCall({ region: REGION, secrets: [ENC_SECRET], timeoutSeconds: 60 }, async (request) => {
   const { wid, uid } = await workspaceFor(request);
   const query = String(request.data?.query || "").trim().slice(0, 120);
-  const location = String(request.data?.location || "").trim().slice(0, 120);
+  let location = String(request.data?.location || "").trim().slice(0, 120);
   const limit = [20, 40, 60].includes(Number(request.data?.limit)) ? Number(request.data.limit) : 20;
-  if (!location) throw new HttpsError("invalid-argument", "Add a city, region or country to search in.");
+  const profile = await loadProfile(wid);
+  const order = tierPlaces(profile);
+  if (!location && !order.length) throw new HttpsError("invalid-argument", "Add a city, region or country to search in.");
 
   const auth = await placesAuth();
   const quota = await useQuota(wid, "searches", 1);
-  // No industry given = all industries: each search covers the next few sectors for this location, in turn.
-  let queries = [{ q: query, n: limit }], label = query;
-  if (!query) {
-    const rotRef = db().doc(`workspaces/${wid}/private/radarRotation`);
-    const key = location.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80) || "x";
-    const at = Number((await rotRef.get()).data()?.[key]) || 0;
-    const per = 4, picks = Array.from({ length: per }, (_, i) => ALL_INDUSTRIES[(at + i) % ALL_INDUSTRIES.length]);
-    queries = picks.map((q) => ({ q, n: Math.ceil(limit / per) }));
-    label = `All industries: ${picks.join(", ")}`;
-    await rotRef.set({ [key]: (at + per) % ALL_INDUSTRIES.length }, { merge: true });
+  const rotRef = db().doc(`workspaces/${wid}/private/radarRotation`);
+  const rot = (await rotRef.get()).data() || {};
+  const per = 4, N = ALL_INDUSTRIES.length;
+  // No location given = follow the region tiers: every place of tier 1 first, then tier 2, and so on.
+  let tier = null, auto = null;
+  if (!location) {
+    const a = { p: Number(rot.auto?.p) || 0, at: Number(rot.auto?.at) || 0 };
+    const pl = order[a.p % order.length];
+    location = pl.place; tier = pl.tier;
+    auto = a;
   }
+  // No industry given = all industries: each search covers the next few sectors for this place, in turn.
+  let queries = [{ q: query, n: limit }], label = query;
+  const key = location.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 80) || "x";
+  const at = auto ? auto.at : Number(rot[key]) || 0;
+  if (!query) {
+    const picks = Array.from({ length: per }, (_, i) => ALL_INDUSTRIES[(at + i) % N]);
+    queries = picks.map((q) => ({ q, n: Math.ceil(limit / per) }));
+    label = `All industries (sectors ${at + 1}–${Math.min(at + per, N)} of ${N}): ${picks.join(", ")}`;
+  }
+  const nextAt = query ? at : (at + per) % N;
+  // Automatic mode moves to the next place once every sector of this one is done (or after each search for one industry).
+  await rotRef.set(auto
+    ? { auto: { p: query || nextAt === 0 ? (auto.p + 1) % order.length : auto.p, at: query ? auto.at : nextAt } }
+    : { [key]: nextAt }, { merge: true });
+  if (tier == null && profile.tiers.length) tier = regionTierOf({ city: location, address: location }, profile);
 
   const fields = ["id", "displayName", "formattedAddress", "addressComponents", "internationalPhoneNumber", "nationalPhoneNumber",
     "websiteUri", "rating", "userRatingCount", "primaryTypeDisplayName", "googleMapsUri", "businessStatus"].map((f) => "places." + f).join(",") + ",nextPageToken";
@@ -153,7 +181,6 @@ exports.radarSearch = onCall({ region: REGION, secrets: [ENC_SECRET], timeoutSec
     }
   }
 
-  const profile = await loadProfile(wid);
   // flag companies already in this workspace
   const existing = await db().collection(`workspaces/${wid}/companies`).get();
   const byDomain = new Map(), byName = new Map();
@@ -178,8 +205,8 @@ exports.radarSearch = onCall({ region: REGION, secrets: [ENC_SECRET], timeoutSec
   }).map((x) => ({ ...x, regionTier: profile.tiers.length ? regionTierOf(x, profile) : null }));
 
   const ref = db().collection(`workspaces/${wid}/radarSearches`).doc();
-  await ref.set({ query: label, location, limit, results, createdBy: uid, createdAt: FieldValue.serverTimestamp() });
-  return { searchId: ref.id, query: label, results, quota: { searches: quota } };
+  await ref.set({ query: label, location, tier, limit, results, createdBy: uid, createdAt: FieldValue.serverTimestamp() });
+  return { searchId: ref.id, query: label, location, tier, results, quota: { searches: quota } };
 });
 
 // ---------- 2. Investigate (website) ----------
@@ -301,6 +328,7 @@ function profileText(p, regionTier) {
   const lines = [
     p.decisionMakers && `- Decision-makers the seller wants to reach: ${p.decisionMakers}.`,
     p.exception && `- Exception: ${p.exception}.`,
+    p.minRevenue && `- Minimum company size: annual revenue of at least ${m(p.minRevenue)} (about ₹${Math.round(p.minRevenue * 83 / 1e9) * 100} crore). Smaller companies are a poor fit unless they fall under the exception.`,
     p.enterpriseMin && `- Revenue tiers: Enterprise from ${m(p.enterpriseMin)} a year${p.midMin ? `; Mid-market from ${m(p.midMin)}` : ""}; smaller companies only suit short-term work.`,
     p.tiers.length && `- Region priority: ${regionTier ? `this company is in tier ${regionTier} of ${p.tiers.length} (1 is the top priority)` : "this company is outside the seller's priority regions"}.`,
     p.qualifiers && `- The seller treats a lead as qualified when: ${p.qualifiers}`,
