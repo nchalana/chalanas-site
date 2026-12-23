@@ -19,7 +19,9 @@ const FIELDS: Record<string, string[]> = {
   state: ["state", "province", "region", "county", "address1region", "stateregion", "stateprovince", "mailingstate", "businessstate", "companystate"],
   country: ["country", "nation", "address1country", "countryregion", "mailingcountry", "businesscountryregion", "companycountry"],
   location: ["location", "address", "address1formatted"],
-  status: ["status", "type", "stage", "relationship", "leadstatus"],
+  status: ["status", "type", "stage", "relationship", "leadstatus", "dealstage"],
+  people: ["associatedcontact", "associatedcontacts", "contacts", "people"],
+  owner: ["dealowner", "owner", "recordowner", "accountowner"],
   status2: ["lifecyclestage", "lifecycle"],
   bounce: ["emailhardbouncereason", "hardbouncereason", "bouncereason", "emailbouncereason", "bounced", "emailbounced", "hardbounce"],
   industry: ["industry", "sector", "vertical", "category"],
@@ -27,7 +29,7 @@ const FIELDS: Record<string, string[]> = {
 };
 export const FIELD_LABELS: Record<string, string> = {
   name: "Name", firstName: "First name", lastName: "Last name", email: "Email", phone: "Phone", mobile: "Mobile",
-  company: "Company", title: "Title", city: "City", state: "State", country: "Country", location: "Location", status: "Status", status2: "Lifecycle stage", bounce: "Bounce", industry: "Industry", website: "Website",
+  company: "Company", title: "Title", city: "City", state: "State", country: "Country", location: "Location", status: "Status", status2: "Lifecycle stage", people: "Associated contacts", owner: "Owner", bounce: "Bounce", industry: "Industry", website: "Website",
 };
 const norm = (h: string) => String(h ?? "").replace(/^\uFEFF/, "").trim().toLowerCase().replace(/[\s_\-.()]/g, "");
 
@@ -46,7 +48,7 @@ export function coKey(name: string): string {
 export function readStatus(v: string): Status | "" {
   const t = String(v ?? "").trim().toLowerCase();
   if (!t) return "";
-  if (/^(client|customer|active|won|account)/.test(t)) return "client";
+  if (/^(client|customer|active|won|win|closed ?won|contract signed|signed|account)/.test(t)) return "client";
   if (/^(prospect|lead|opportunity|new|cold|warm|hot|target)/.test(t)) return "prospect";
   return "";
 }
@@ -65,7 +67,7 @@ export function parseFile(text: string, mode: "contacts" | "companies" = "contac
   if (companyCol !== undefined) idx.company = companyCol;
   const headers = table[0].map((h) => String(h ?? "").replace(/^\uFEFF/, "").trim());
   if (mode === "companies" && idx.company < 0 && idx.name > -1) { idx.company = idx.name; idx.name = -1; }
-  const companyOnly = idx.name < 0 && idx.firstName < 0 && idx.email < 0;
+  const companyOnly = idx.name < 0 && idx.firstName < 0 && idx.email < 0 && idx.people < 0;
   if (companyOnly && idx.company < 0) {
     return { rows: [], found: [], hasStatus: false, companyOnly: false, headers, companyCol: -1, error: "Couldn't find a Company, Name or Email column. Check the first row has column headings." };
   }
@@ -74,7 +76,11 @@ export function parseFile(text: string, mode: "contacts" | "companies" = "contac
   const first = (v: string) => v.split(/\s*(?::::|;|,|\|)\s*/)[0].trim();
   // a company cell that is only a record number (e.g. HubSpot's 3.26155E+11) isn't a name
   const coName = (v: string) => (/^[\d.,\s]+(e\+?\d+)?$/i.test(v) ? "" : v);
-  const rows = table.slice(1).map((r): Row => {
+  // your own team (the deal owners) is listed among a deal's contacts sometimes: they aren't contacts
+  const owners = new Set(table.slice(1).map((r) => get(r, "owner").replace(/\s*\(.*$/, "").trim().toLowerCase()).filter(Boolean));
+  const ownerDomains = new Set([...owners].filter((o) => o.includes("@")).map((o) => o.split("@")[1]));
+  const isOwner = (n: string, e: string) => owners.has(n.toLowerCase()) || owners.has(e) || (!!e && ownerDomains.has(e.split("@")[1]));
+  const rows = table.slice(1).flatMap((r): Row[] => {
     let name = get(r, "name") || [get(r, "firstName"), get(r, "lastName")].filter(Boolean).join(" ");
     const email = first(get(r, "email")).toLowerCase();
     if (!name && email) name = email.split("@")[0].replace(/[._]+/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
@@ -85,7 +91,18 @@ export function parseFile(text: string, mode: "contacts" | "companies" = "contac
       else if (parts.length === 2) [city, country] = parts;
       else city = parts[0] ?? "";
     }
-    return { name, email, title: get(r, "title"), phone: first(get(r, "phone")), mobile: first(get(r, "mobile")), company: coName(get(r, "company")), city, state, country, industry: get(r, "industry"), website: get(r, "website"), bounced: !/^(|no|false|0|none|n)$/i.test(get(r, "bounce")), status: pickStatus(readStatus(get(r, "status")), readStatus(get(r, "status2"))) };
+    const base: Row = { name, email, title: get(r, "title"), phone: first(get(r, "phone")), mobile: first(get(r, "mobile")), company: coName(get(r, "company")), city, state, country, industry: get(r, "industry"), website: get(r, "website"), bounced: !/^(|no|false|0|none|n)$/i.test(get(r, "bounce")), status: pickStatus(readStatus(get(r, "status")), readStatus(get(r, "status2"))) };
+    // deal exports list several people in one cell: "Chris Dennis (chris@x.com);Luke Hansen (luke@y.com)"
+    const people = get(r, "people").split(/\s*;\s*/).map((p) => p.trim()).filter(Boolean);
+    if (!people.length) return [base];
+    const list = people.map((p) => {
+      const m = p.match(/^(.*?)\s*[(<]\s*([^()<>\s]+@[^()<>\s]+)\s*[)>]\s*$/);
+      let pn = m ? m[1].trim() : p.includes("@") ? "" : p;
+      const pe = (m ? m[2] : p.includes("@") ? p : "").toLowerCase();
+      if (!pn && pe) pn = pe.split("@")[0].replace(/[._]+/g, " ").replace(/\b\w/g, (x) => x.toUpperCase());
+      return { ...base, name: pn, email: pe, phone: "", mobile: "" };
+    }).filter((x) => !isOwner(x.name, x.email));
+    return list.length ? list : [{ ...base, name: "", email: "" }];
   }).filter((r) => r.name || r.email || r.company);
   return { rows, found: Object.keys(idx).filter((k) => idx[k] > -1), hasStatus: idx.status > -1 || idx.status2 > -1, companyOnly, headers, companyCol: idx.company, error: rows.length ? "" : "No rows with a name, email or company found in the file." };
 }
