@@ -227,7 +227,8 @@ exports.calendarEvents = onCall({ region: REGION, secrets: SECRETS }, async (req
   await loadCreds();
   const uid = needAuth(request);
   const days = Math.min(Math.max(Number(request.data?.days) || 14, 1), 60);
-  const from = new Date(), to = new Date(Date.now() + days * 864e5);
+  const back = Math.min(Math.max(Number(request.data?.back) || 0, 0), 31); // days before today, for KPI counts
+  const from = new Date(Date.now() - back * 864e5), to = new Date(Date.now() + days * 864e5);
   const snap = await store(uid).get();
   const d = snap.exists ? snap.data() : {};
   const events = [], errors = {};
@@ -236,13 +237,13 @@ exports.calendarEvents = onCall({ region: REGION, secrets: SECRETS }, async (req
     try {
       const token = await accessTokenFor(uid, p);
       if (p === "google") {
-        const q = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "100" });
+        const q = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "250" });
         const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${q}`, { headers: { authorization: `Bearer ${token}` } });
         const b = await r.json();
         if (!r.ok) throw new Error(b.error?.message || r.status);
         (b.items || []).filter((e) => e.status !== "cancelled").forEach((e) => events.push(normGoogle(e)));
       } else {
-        const q = new URLSearchParams({ startDateTime: from.toISOString(), endDateTime: to.toISOString(), $orderby: "start/dateTime", $top: "100" });
+        const q = new URLSearchParams({ startDateTime: from.toISOString(), endDateTime: to.toISOString(), $orderby: "start/dateTime", $top: "250" });
         const r = await fetch(`https://graph.microsoft.com/v1.0/me/calendarView?${q}`, { headers: { authorization: `Bearer ${token}`, Prefer: 'outlook.timezone="UTC"' } });
         const b = await r.json();
         if (!r.ok) throw new Error(b.error?.message || r.status);
