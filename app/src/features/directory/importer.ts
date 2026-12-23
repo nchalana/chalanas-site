@@ -6,30 +6,34 @@ import { col, ref, useCrm } from "@/lib/crm";
 import type { Company, Contact, Status } from "@/lib/types";
 
 const FIELDS: Record<string, string[]> = {
-  name: ["name", "fullname", "contactname", "contact"],
+  name: ["name", "fullname", "contactname", "contact", "displayname"],
   firstName: ["firstname", "first", "givenname", "fname"],
   lastName: ["lastname", "last", "surname", "familyname", "lname"],
-  email: ["email", "emailaddress", "e-mail", "mail", "workemail"],
-  phone: ["phone", "phonenumber", "telephone", "tel", "officephone", "landline", "workphone"],
-  mobile: ["mobile", "mobilenumber", "mobilephone", "cell", "cellphone", "whatsapp"],
-  company: ["company", "companyname", "organisation", "organization", "account", "accountname", "business"],
-  title: ["title", "jobtitle", "designation", "position", "role"],
-  city: ["city", "town"],
-  state: ["state", "province", "region", "county"],
-  country: ["country", "nation"],
-  location: ["location", "address"],
+  email: ["email", "emailaddress", "e-mail", "mail", "workemail", "email1value", "email1", "emailaddress1", "primaryemail", "businessemail"],
+  phone: ["phone", "phonenumber", "telephone", "tel", "officephone", "landline", "workphone", "phone1value", "phone1", "primaryphone", "businessphone", "directphone", "corporatephone"],
+  mobile: ["mobile", "mobilenumber", "mobilephone", "cell", "cellphone", "whatsapp", "phone2value", "phone2", "mobilephonenumber", "cellphonenumber"],
+  company: ["company", "companyname", "organisation", "organization", "account", "accountname", "business", "organizationname", "organisationname",
+    "associatedcompanyprimary", "associatedcompany", "companynameforemails", "employer", "currentcompany", "firm", "organization1name"],
+  title: ["title", "jobtitle", "designation", "position", "role", "organizationtitle", "organisationtitle", "organization1title"],
+  city: ["city", "town", "address1city", "mailingcity", "businesscity", "companycity"],
+  state: ["state", "province", "region", "county", "address1region", "stateregion", "stateprovince", "mailingstate", "businessstate", "companystate"],
+  country: ["country", "nation", "address1country", "countryregion", "mailingcountry", "businesscountryregion", "companycountry"],
+  location: ["location", "address", "address1formatted"],
   status: ["status", "type", "stage", "relationship", "leadstatus"],
+  status2: ["lifecyclestage", "lifecycle"],
   industry: ["industry", "sector", "vertical", "category"],
-  website: ["website", "web", "url", "site", "domain", "companywebsite", "websiteurl"],
+  website: ["website", "web", "url", "site", "domain", "companywebsite", "websiteurl", "website1value", "companydomainname"],
 };
 export const FIELD_LABELS: Record<string, string> = {
   name: "Name", firstName: "First name", lastName: "Last name", email: "Email", phone: "Phone", mobile: "Mobile",
-  company: "Company", title: "Title", city: "City", state: "State", country: "Country", location: "Location", status: "Status", industry: "Industry", website: "Website",
+  company: "Company", title: "Title", city: "City", state: "State", country: "Country", location: "Location", status: "Status", status2: "Lifecycle stage", industry: "Industry", website: "Website",
 };
 const norm = (h: string) => String(h ?? "").replace(/^\uFEFF/, "").trim().toLowerCase().replace(/[\s_\-.()]/g, "");
 
 export interface Row { name: string; email: string; title: string; phone: string; mobile: string; company: string; city: string; state: string; country: string; industry: string; website: string; status: Status | "" }
-export interface Parsed { rows: Row[]; found: string[]; hasStatus: boolean; companyOnly: boolean; error: string }
+export interface Parsed { rows: Row[]; found: string[]; hasStatus: boolean; companyOnly: boolean; headers: string[]; companyCol: number; error: string }
+
+const pickStatus = (a: Status | "", b: Status | ""): Status | "" => (a === "client" || b === "client" ? "client" : a || b);
 
 export function readStatus(v: string): Status | "" {
   const t = String(v ?? "").trim().toLowerCase();
@@ -40,21 +44,31 @@ export function readStatus(v: string): Status | "" {
 }
 
 /** `mode: "companies"` reads a plain Name column as the company name. */
-export function parseFile(text: string, mode: "contacts" | "companies" = "contacts"): Parsed {
+export function parseFile(text: string, mode: "contacts" | "companies" = "contacts", companyCol?: number): Parsed {
   const table = Papa.parse<string[]>(text.replace(/^\uFEFF/, ""), { skipEmptyLines: "greedy", delimitersToGuess: [",", ";", "\t"] }).data;
-  if (table.length < 2) return { rows: [], found: [], hasStatus: false, companyOnly: false, error: "The file needs a header row and at least one row of data." };
+  if (table.length < 2) return { rows: [], found: [], hasStatus: false, companyOnly: false, headers: [], companyCol: -1, error: "The file needs a header row and at least one row of data." };
   const head = table[0].map(norm);
   const idx: Record<string, number> = {};
-  for (const [k, keys] of Object.entries(FIELDS)) idx[k] = head.findIndex((h) => keys.includes(h));
+  for (const [k, keys] of Object.entries(FIELDS)) {
+    // exact heading first, then the first heading that is one of these plus a suffix ("Company Name (Primary)")
+    idx[k] = head.findIndex((h) => keys.includes(h));
+    if (idx[k] < 0 && k !== "status" && k !== "status2") idx[k] = head.findIndex((h, i) => !Object.values(idx).includes(i) && keys.some((x) => x.length > 4 && h.startsWith(x) && !/id|ids$/.test(h.slice(x.length))));
+  }
+  if (companyCol !== undefined) idx.company = companyCol;
+  const headers = table[0].map((h) => String(h ?? "").replace(/^\uFEFF/, "").trim());
   if (mode === "companies" && idx.company < 0 && idx.name > -1) { idx.company = idx.name; idx.name = -1; }
   const companyOnly = idx.name < 0 && idx.firstName < 0 && idx.email < 0;
   if (companyOnly && idx.company < 0) {
-    return { rows: [], found: [], hasStatus: false, companyOnly: false, error: "Couldn't find a Company, Name or Email column. Check the first row has column headings." };
+    return { rows: [], found: [], hasStatus: false, companyOnly: false, headers, companyCol: -1, error: "Couldn't find a Company, Name or Email column. Check the first row has column headings." };
   }
   const get = (r: string[], k: string) => (idx[k] > -1 ? String(r[idx[k]] ?? "").trim() : "");
+  // exports put several values in one cell ("a@x.com ::: b@y.com"): keep the first
+  const first = (v: string) => v.split(/\s*(?::::|;|,|\|)\s*/)[0].trim();
+  // a company cell that is only a record number (e.g. HubSpot's 3.26155E+11) isn't a name
+  const coName = (v: string) => (/^[\d.,\s]+(e\+?\d+)?$/i.test(v) ? "" : v);
   const rows = table.slice(1).map((r): Row => {
     let name = get(r, "name") || [get(r, "firstName"), get(r, "lastName")].filter(Boolean).join(" ");
-    const email = get(r, "email").toLowerCase();
+    const email = first(get(r, "email")).toLowerCase();
     if (!name && email) name = email.split("@")[0].replace(/[._]+/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
     let city = get(r, "city"), state = get(r, "state"), country = get(r, "country");
     if (!city && !state && !country && get(r, "location")) {
@@ -63,9 +77,9 @@ export function parseFile(text: string, mode: "contacts" | "companies" = "contac
       else if (parts.length === 2) [city, country] = parts;
       else city = parts[0] ?? "";
     }
-    return { name, email, title: get(r, "title"), phone: get(r, "phone"), mobile: get(r, "mobile"), company: get(r, "company"), city, state, country, industry: get(r, "industry"), website: get(r, "website"), status: readStatus(get(r, "status")) };
+    return { name, email, title: get(r, "title"), phone: first(get(r, "phone")), mobile: first(get(r, "mobile")), company: coName(get(r, "company")), city, state, country, industry: get(r, "industry"), website: get(r, "website"), status: pickStatus(readStatus(get(r, "status")), readStatus(get(r, "status2"))) };
   }).filter((r) => r.name || r.email || r.company);
-  return { rows, found: Object.keys(idx).filter((k) => idx[k] > -1), hasStatus: idx.status > -1, companyOnly, error: rows.length ? "" : "No rows with a name, email or company found in the file." };
+  return { rows, found: Object.keys(idx).filter((k) => idx[k] > -1), hasStatus: idx.status > -1 || idx.status2 > -1, companyOnly, headers, companyCol: idx.company, error: rows.length ? "" : "No rows with a name, email or company found in the file." };
 }
 
 interface PlannedContact extends Omit<Row, "status"> { companyKey: string; existingId: string | null; status: Status; given: boolean }
@@ -74,7 +88,8 @@ export interface Plan {
   newCompanies: Map<string, { name: string; type: Status; city: string; state: string; country: string; industry: string; website: string; phone: string }>;
   upgrades: Map<string, Status>;
   byName: Map<string, Company>;
-  counts: { contacts: number; added: number; updated: number; invalidEmail: number; newClients: number; newProspects: number; upgraded: number };
+  merges: string[];
+  counts: { contacts: number; added: number; updated: number; invalidEmail: number; newClients: number; newProspects: number; upgraded: number; merged: number };
 }
 
 /** Works out what an import will do, without writing anything. `forceAs` overrides the file's Status column. */
@@ -85,6 +100,12 @@ export function planImport(input: Row[], forceAs: Status | "" = ""): Plan {
   const byEmail = new Map(existing.filter((c) => c.email).map((c) => [c.email!.toLowerCase(), c]));
   const nameKey = (n: string, co?: string) => `${n.trim().toLowerCase()}|${(co ?? "").trim().toLowerCase()}`;
   const byNameCo = new Map(existing.map((c) => [nameKey(c.name, c.companyName), c]));
+  // bare records (a name and nothing else, e.g. from an earlier import that missed the email column):
+  // fill them in from this file, or merge them into the matching record that has the email
+  const bare = new Map<string, Contact>();
+  for (const c of existing) if (!c.email && !c.companyId && !c.phone && !c.mobile && c.name) bare.set(c.name.trim().toLowerCase(), c);
+  const merges: string[] = [];
+  const used = new Set<string>();
   const newCompanies: Plan["newCompanies"] = new Map();
   const upgrades: Plan["upgrades"] = new Map();
   const out: PlannedContact[] = [];
@@ -107,7 +128,13 @@ export function planImport(input: Row[], forceAs: Status | "" = ""): Plan {
       }
     }
     if (!r.name && !r.email) continue; // a company-only row
-    const ex = (r.email && byEmail.get(r.email)) || (!r.email ? byNameCo.get(nameKey(r.name, r.company)) : undefined);
+    const nk = r.name.trim().toLowerCase();
+    const b = bare.get(nk);
+    let ex = (r.email && byEmail.get(r.email)) || (!r.email ? byNameCo.get(nameKey(r.name, r.company)) : undefined);
+    if (ex && b && b.id !== ex.id) { merges.push(b.id); bare.delete(nk); }
+    else if (!ex && b) { ex = b; bare.delete(nk); }
+    if (ex && used.has(ex.id)) ex = undefined;
+    if (ex) used.add(ex.id);
     if (ex) updated++;
     out.push({ ...r, companyKey, existingId: ex?.id ?? null, status: (r.status || "prospect") as Status, given: Boolean(r.status) });
   }
@@ -120,8 +147,8 @@ export function planImport(input: Row[], forceAs: Status | "" = ""): Plan {
   }
   const nc = [...newCompanies.values()];
   return {
-    contacts: out, newCompanies, upgrades, byName,
-    counts: { contacts: out.length, added: out.length - updated, updated, invalidEmail, newClients: nc.filter((c) => c.type === "client").length, newProspects: nc.filter((c) => c.type !== "client").length, upgraded: upgrades.size },
+    contacts: out, newCompanies, upgrades, byName, merges,
+    counts: { contacts: out.length, added: out.length - updated, updated, invalidEmail, newClients: nc.filter((c) => c.type === "client").length, newProspects: nc.filter((c) => c.type !== "client").length, upgraded: upgrades.size, merged: merges.length },
   };
 }
 
@@ -141,6 +168,7 @@ export async function runImport(plan: Plan, onProgress: (done: number, total: nu
     existing.filter((x) => x.companyId === id && x.status === "prospect" && !plan.contacts.some((p) => p.existingId === x.id))
       .forEach((x) => ops.push((b) => b.update(ref("contacts", x.id), { status: type })));
   }
+  for (const id of plan.merges) ops.push((b) => b.delete(ref("contacts", id)));
   for (const c of plan.contacts) {
     const co = c.companyKey ? ids.get(c.companyKey) : undefined;
     const data: Partial<Contact> = {
