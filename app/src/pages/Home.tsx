@@ -37,7 +37,7 @@ export default function Home() {
         { n: fmtNum(clients), label: "clients", to: "/app/companies/clients" },
         { n: fmtNum(companies.length - clients), label: "prospects", to: "/app/companies/prospects" },
         { n: fmtNum(contacts.length), label: "contacts", to: "/app/directory" },
-        { n: companies.length ? `${Math.round((clients / companies.length) * 100)}%` : "–", label: "of companies are clients", to: "/app/reports" },
+        { n: companies.length ? (clients && clients * 100 < companies.length ? "<1%" : `${Math.round((clients / companies.length) * 100)}%`) : "–", label: "of companies are clients", to: "/app/reports" },
       ]} />
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Recently added contacts">
