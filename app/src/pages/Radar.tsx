@@ -8,7 +8,8 @@ import { col, useCrm } from "@/lib/crm";
 import { cx, fmtNum, fmtPhone, lsGet, lsSet, money, waLink } from "@/lib/format";
 import { useSession } from "@/auth/session";
 import { Badge, Banner, Button, Checkbox, Empty, Field, Input, Msg, PageHeader, Select } from "@/ui";
-import TargetingDrawer, { profileSummary, quickPlaces } from "@/features/radar/Targeting";
+import TargetingDrawer, { CHALANAS_BRIEF, profileSummary, quickPlaces } from "@/features/radar/Targeting";
+import { updateDoc } from "firebase/firestore";
 
 interface DM { name: string; title: string; email?: string; emailSource?: string; phone?: string; mobile?: boolean; whatsapp?: string }
 interface Result {
@@ -29,7 +30,7 @@ const REV_OPTS: [number, string][] = [[5e5, "$500k"], [1e6, "$1M"], [5e6, "$5M"]
 const pref = (k: string, d = "") => lsGet(k, d);
 
 export default function Radar() {
-  const { isAdmin, workspace } = useSession();
+  const { isAdmin, isOwner, workspace, wid } = useSession();
   const profile = workspace?.radarProfile;
   const [targeting, setTargeting] = useState(false);
   const R = useRadar();
@@ -47,6 +48,12 @@ export default function Radar() {
       .then((d) => set({ enabled: d.enabled, quota: d.quota, history: d.searches, team: d.team }))
       .catch(() => set({ enabled: null }));
   }, []);
+
+  // The Chalanas team's own workspace starts from the affiliate brief, so there's nothing to set up.
+  useEffect(() => {
+    if (R.team && isOwner && wid && workspace && !workspace.radarProfile)
+      updateDoc(doc(db, "workspaces", wid), { radarProfile: CHALANAS_BRIEF }).then(() => toast("Targeting set from the Chalanas affiliate brief")).catch(() => {});
+  }, [R.team, isOwner, wid, workspace]);
 
   const setPref = (k: keyof typeof prefs, store: string, v: boolean | string) => { lsSet(store, typeof v === "boolean" ? (v ? "1" : "0") : v); setPrefs((p) => ({ ...p, [k]: v })); };
   const inTarget = (r: Result) => (r.revenue ? r.revenue.max >= min && r.revenue.min <= max : null);
