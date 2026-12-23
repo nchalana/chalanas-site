@@ -85,6 +85,22 @@ function revenueTierOf(rev, profile) {
   return "Short-term only";
 }
 
+// ---------- Google Places sign-in ----------
+// A Maps key saved in Settings → Integrations is used if there is one. Otherwise Radar signs in to Places as this
+// project's own service account (no key to leak or restrict), billed to this project.
+const PROJECT = process.env.GCLOUD_PROJECT || (() => { try { return JSON.parse(process.env.FIREBASE_CONFIG || "{}").projectId; } catch { return ""; } })();
+let saToken = { value: "", until: 0 };
+async function placesAuth() {
+  const key = (await integrations()).googleMapsApiKey;
+  if (key) return { "X-Goog-Api-Key": key };
+  if (saToken.until > Date.now() + 60_000) return { Authorization: `Bearer ${saToken.value}`, "X-Goog-User-Project": PROJECT };
+  const r = await fetch("http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token", { headers: { "Metadata-Flavor": "Google" } }).catch(() => null);
+  if (!r || !r.ok) throw new HttpsError("failed-precondition", "Radar isn't switched on yet. The Chalanas team needs to add the Google Maps key in Settings → Integrations.");
+  const t = await r.json();
+  saToken = { value: t.access_token, until: Date.now() + (t.expires_in || 300) * 1000 };
+  return { Authorization: `Bearer ${saToken.value}`, "X-Goog-User-Project": PROJECT };
+}
+
 // ---------- 1. Discover ----------
 exports.radarSearch = onCall({ region: REGION, secrets: [ENC_SECRET], timeoutSeconds: 60 }, async (request) => {
   const { wid, uid } = await workspaceFor(request);
@@ -94,8 +110,7 @@ exports.radarSearch = onCall({ region: REGION, secrets: [ENC_SECRET], timeoutSec
   if (!query) throw new HttpsError("invalid-argument", "Describe the kind of companies to find, like \"logistics companies\".");
   if (!location) throw new HttpsError("invalid-argument", "Add a city, region or country to search in.");
 
-  const key = (await integrations()).googleMapsApiKey;
-  if (!key) throw new HttpsError("failed-precondition", "Radar isn't switched on yet. The Chalanas team needs to add the Google Maps key in Settings → Integrations.");
+  const auth = await placesAuth();
   const quota = await useQuota(wid, "searches", 1);
 
   const fields = ["id", "displayName", "formattedAddress", "addressComponents", "internationalPhoneNumber", "nationalPhoneNumber",
@@ -105,13 +120,13 @@ exports.radarSearch = onCall({ region: REGION, secrets: [ENC_SECRET], timeoutSec
   while (places.length < limit) {
     const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
       method: "POST",
-      headers: { "content-type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": fields },
+      headers: { "content-type": "application/json", ...auth, "X-Goog-FieldMask": fields },
       body: JSON.stringify({ textQuery: `${query} in ${location}`, pageSize: 20, ...(pageToken ? { pageToken } : {}) }),
     });
     const b = await r.json().catch(() => ({}));
     if (!r.ok) {
       logger.error("Places search failed", { status: r.status, message: b.error?.message });
-      throw new HttpsError("unavailable", r.status === 403 ? "Google rejected the Maps key. Check the Places API is enabled for it." : "Google Maps search isn't responding. Try again shortly.");
+      throw new HttpsError("unavailable", r.status === 403 ? (auth["X-Goog-Api-Key"] ? "Google rejected the Maps key. Check the Places API (New) is enabled for it." : "Google Maps refused Radar's sign-in. Give the project's service account the Service Usage Consumer role.") : "Google Maps search isn't responding. Try again shortly.");
     }
     places.push(...(b.places || []));
     if (!b.nextPageToken) break;
@@ -432,7 +447,7 @@ exports.radarHistory = onCall({ region: REGION, secrets: [ENC_SECRET] }, async (
         investigated: (s.results || []).filter((r) => r.investigated).length, createdAt: s.createdAt?.toDate().toISOString() || null };
     }),
     quota: await quotaStatus(wid),
-    enabled: Boolean((await integrations().catch(() => ({}))).googleMapsApiKey),
+    enabled: Boolean((await integrations().catch(() => ({}))).googleMapsApiKey) || Boolean(process.env.K_SERVICE),
     team: isTeam(request),
   };
 });

@@ -93,7 +93,7 @@ exports.integrationsSave = onCall({ region: REGION, secrets: [ENC_SECRET] }, asy
           ? "The key works but the Places API (New) isn't enabled for it. Enable it in Google Cloud, then try again."
           : /referer|referrer|ip address|restricted/i.test(m)
             ? "This key is restricted to websites or IP addresses. Use a key restricted to the Places API (New) only."
-            : "Google rejected this Maps key. Check it was copied in full.");
+            : `Google rejected this Maps key${m ? `: "${m.slice(0, 200)}"` : `. Check it was copied in full. [${r.status}]`}`);
       }
       patch.googleMapsApiKey = encrypt(key, "integrations");
     }
