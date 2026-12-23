@@ -1,33 +1,133 @@
 {
   "hosting": {
     "public": "app/dist",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
     "cleanUrls": true,
     "trailingSlash": false,
     "redirects": [
-      { "source": "/login.html", "destination": "/login", "type": 301 },
-      { "source": "/dashboard.html", "destination": "/app", "type": 301 },
-      { "source": "/admin.html", "destination": "/app/newsletter", "type": 301 }
+      {
+        "source": "/login.html",
+        "destination": "/login",
+        "type": 301
+      },
+      {
+        "source": "/dashboard.html",
+        "destination": "/app",
+        "type": 301
+      },
+      {
+        "source": "/admin.html",
+        "destination": "/app/newsletter",
+        "type": 301
+      }
     ],
     "rewrites": [
-      { "source": "/unsubscribe", "function": { "functionId": "unsubscribe", "region": "asia-south1" } },
-      { "source": "/oauth/callback", "function": { "functionId": "calendarOAuthCallback", "region": "asia-south1" } },
-      { "source": "/login", "destination": "/app.html" },
-      { "source": "/app", "destination": "/app.html" },
-      { "source": "/app/**", "destination": "/app.html" },
-      { "source": "**", "destination": "/index.html" }
+      {
+        "source": "/unsubscribe",
+        "function": {
+          "functionId": "unsubscribe",
+          "region": "asia-south1"
+        }
+      },
+      {
+        "source": "/oauth/callback",
+        "function": {
+          "functionId": "calendarOAuthCallback",
+          "region": "asia-south1"
+        }
+      },
+      {
+        "source": "/login",
+        "destination": "/app.html"
+      },
+      {
+        "source": "/app",
+        "destination": "/app.html"
+      },
+      {
+        "source": "/app/**",
+        "destination": "/app.html"
+      },
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
     ],
     "headers": [
-      { "source": "/assets/**", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] },
-      { "source": "**/*.html", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
-      { "source": "/", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+      {
+        "source": "/",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "**/!(*.*)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "**/*.@(html|xml|txt|webmanifest)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/assets/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=31536000, immutable"
+          }
+        ]
+      },
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "X-Frame-Options",
+            "value": "SAMEORIGIN"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "strict-origin-when-cross-origin"
+          },
+          {
+            "key": "Permissions-Policy",
+            "value": "camera=(), microphone=(), geolocation=(), payment=()"
+          }
+        ]
+      }
     ]
   },
   "functions": [
     {
       "source": "functions",
       "codebase": "default",
-      "ignore": ["node_modules", ".git", "firebase-debug.log", "firebase-debug.*.log", "*.local"]
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "*.local"
+      ]
     }
   ],
   "firestore": {

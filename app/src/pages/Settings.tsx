@@ -198,9 +198,10 @@ function ClaudeKey() {
     );
   }
 
+  const managedIntro = <>AI features in this app are included for Chalanas team members. Nothing to set up.</>;
   return (
-    <Panel title="Claude API key" sub={intro}>
-      <StatusLine on>{s.managed ? "Connected through Chalanas's Anthropic account. As a Chalanas team member you don't need your own key." : <>Connected with key ending <strong>…{s.last4}</strong></>}</StatusLine>
+    <Panel title={s.managed ? "Claude AI" : "Claude API key"} sub={s.managed ? managedIntro : intro}>
+      <StatusLine on>{s.managed ? "Connected through the Chalanas team account" : <>Connected with key ending <strong>…{s.last4}</strong></>}</StatusLine>
       {replacing && <div className="mb-4">{keyInput}<div className="mt-3 flex gap-3"><Button variant="primary" busy={saveKey.isPending} onClick={submit}>Save new key</Button><Button variant="ghost" onClick={() => { setReplacing(false); setKey(""); }}>Cancel</Button></div></div>}
       <ul className="mb-5 grid grid-cols-3 gap-3">
         {[[s.usage.requests, "requests"], [s.usage.inputTokens, "input tokens"], [s.usage.outputTokens, "output tokens"]].map(([n, l]) => (
