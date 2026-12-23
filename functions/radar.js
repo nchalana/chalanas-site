@@ -46,6 +46,45 @@ const domainOf = (url) => { try { return new URL(url).hostname.replace(/^www\./,
 const normName = (s) => String(s || "").toLowerCase().replace(/\b(pvt|private|ltd|limited|llc|inc|fze|fzco|llp|co|company)\b\.?/g, "").replace(/[^a-z0-9]/g, "");
 const comp = (components, type) => (components || []).find((c) => (c.types || []).includes(type));
 
+// ---------- targeting profile (workspaces/{wid}.radarProfile, set by the owner on the Radar page) ----------
+const clip = (v, n) => String(v ?? "").replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, n);
+const ALIAS = { uae: "united arab emirates", usa: "united states", us: "united states", uk: "united kingdom", ksa: "saudi arabia", "delhi ncr": "delhi", gurugram: "gurugram|gurgaon" };
+async function loadProfile(wid) {
+  const p = (await db().doc(`workspaces/${wid}`).get()).data()?.radarProfile || {};
+  const tiers = (Array.isArray(p.regions) ? p.regions : []).slice(0, 6).map((t) => ({ name: clip(t?.name, 60), places: clip(t?.places, 600) }));
+  return {
+    offer: clip(p.offer, 800), decisionMakers: clip(p.decisionMakers, 300), exception: clip(p.exception, 300),
+    qualifiers: clip(p.qualifiers, 800), english: p.english === true,
+    enterpriseMin: Number(p.enterpriseMin) > 0 ? Number(p.enterpriseMin) : 0, midMin: Number(p.midMin) > 0 ? Number(p.midMin) : 0,
+    tiers,
+  };
+}
+const esc = (x) => x.replace(/[.*+?^${}()[\]\\]/g, "\\$&");
+function placesOf(text) {
+  return String(text).toLowerCase().replace(/[()]/g, ",").split(/[,;\n/.]|\band\b|:/)
+    .map((x) => x.trim().replace(/^(then\s+)?((all|any)\s+)?(other\s+)?((regions?|parts?|cities|areas?|markets?)\s+)?((of|in)\s+)?/, "")
+      .replace(/\s+(top priority|first|primary|secondary)$/, "").trim())
+    .filter((x) => x.length > 1).map((x) => ALIAS[x] || x);
+}
+/** 1 = top-priority region, then 2, 3…; null = outside every region tier. A tier that says "worldwide" or "any other" catches the rest. */
+function regionTierOf(r, profile) {
+  const hay = [r.city, r.state, r.country, r.address].join(" | ").toLowerCase();
+  let catchAll = null;
+  for (let i = 0; i < profile.tiers.length; i++) {
+    const t = profile.tiers[i].places;
+    if (/worldwide|any other|anywhere|rest of the world|global/i.test(t) && catchAll === null) catchAll = i + 1;
+    if (placesOf(t).some((pl) => pl.split("|").some((x) => new RegExp(`(^|[^a-z])${esc(x)}([^a-z]|$)`).test(hay)))) return i + 1;
+  }
+  return catchAll;
+}
+function revenueTierOf(rev, profile) {
+  if (!rev || !profile.enterpriseMin) return "";
+  const mid = (rev.min + rev.max) / 2;
+  if (mid >= profile.enterpriseMin) return "Enterprise";
+  if (profile.midMin && mid >= profile.midMin) return "Mid-market";
+  return "Short-term only";
+}
+
 // ---------- 1. Discover ----------
 exports.radarSearch = onCall({ region: REGION, secrets: [ENC_SECRET], timeoutSeconds: 60 }, async (request) => {
   const { wid, uid } = await workspaceFor(request);
@@ -80,6 +119,7 @@ exports.radarSearch = onCall({ region: REGION, secrets: [ENC_SECRET], timeoutSec
     await new Promise((res) => setTimeout(res, 300));
   }
 
+  const profile = await loadProfile(wid);
   // flag companies already in this workspace
   const existing = await db().collection(`workspaces/${wid}/companies`).get();
   const byDomain = new Map(), byName = new Map();
@@ -101,7 +141,7 @@ exports.radarSearch = onCall({ region: REGION, secrets: [ENC_SECRET], timeoutSec
       existingCompanyId: (domain && byDomain.get(domain)) || byName.get(normName(name)) || null,
       investigated: false,
     };
-  });
+  }).map((x) => ({ ...x, regionTier: profile.tiers.length ? regionTierOf(x, profile) : null }));
 
   const ref = db().collection(`workspaces/${wid}/radarSearches`).doc();
   await ref.set({ query, location, limit, results, createdBy: uid, createdAt: FieldValue.serverTimestamp() });
@@ -218,13 +258,26 @@ function guessEmail(name, domain, knownEmails) {
 const SYSTEM = `You are a B2B research analyst inside a CRM. You receive one company's Google Maps listing and text from its own public website.
 Rules:
 - Use only the provided text. Never invent people, emails or phone numbers. Only list a person if the text names them with a role.
-- Decision makers: owner, founder, co-founder, CEO, managing director, director, partner, president, proprietor, chairman.
+- Decision makers: owner, founder, co-founder, CEO, managing director, director, partner, president, proprietor, chairman. When the seller's targeting profile names the decision-makers it wants, list those first.
 - Revenue and headcount are estimates from public signals (offices, team size, clients, years in business, reviews). Say "low" confidence when signals are thin.
 - Reply with JSON only, no prose, matching the schema exactly.`;
 
-function analysisPrompt(c, crawlOut, target) {
-  return `Target: companies with annual revenue ${target}. Seller's offer: ${c.offer || "not specified"}.
+function profileText(p, regionTier) {
+  const m = (v) => `US$${(v / 1e6).toLocaleString("en-US")} million`;
+  const lines = [
+    p.decisionMakers && `- Decision-makers the seller wants to reach: ${p.decisionMakers}.`,
+    p.exception && `- Exception: ${p.exception}.`,
+    p.enterpriseMin && `- Revenue tiers: Enterprise from ${m(p.enterpriseMin)} a year${p.midMin ? `; Mid-market from ${m(p.midMin)}` : ""}; smaller companies only suit short-term work.`,
+    p.tiers.length && `- Region priority: ${regionTier ? `this company is in tier ${regionTier} of ${p.tiers.length} (1 is the top priority)` : "this company is outside the seller's priority regions"}.`,
+    p.qualifiers && `- The seller treats a lead as qualified when: ${p.qualifiers}`,
+    p.english && "- The seller only works in English: judge from the website whether the company does business in English.",
+  ].filter(Boolean);
+  return lines.length ? `\nSeller's targeting profile:\n${lines.join("\n")}\n` : "";
+}
 
+function analysisPrompt(c, crawlOut, target, profile, regionTier) {
+  return `Target: companies with annual revenue ${target}. Seller's offer: ${c.offer || "not specified"}.
+${profile ? profileText(profile, regionTier) : ""}
 Listing:
 ${JSON.stringify({ name: c.name, category: c.category, address: c.address, phone: c.phone, website: c.website, rating: c.rating, reviews: c.reviews })}
 
@@ -243,7 +296,10 @@ Return JSON:
  "employeesEstimate": {"min": 0, "max": 0} or null,
  "revenueEstimateUSD": {"min": 0, "max": 0, "confidence": "low|medium|high", "basis": "short reason"} or null,
  "inTargetRange": true|false|null,
- "fitScore": 0-100,
+ "englishBusiness": true|false|null,
+ "matchedServices": ["which of the seller's services this company most likely needs, up to 3"],
+ "qualification": "one sentence on how well it meets the seller's qualified-lead criteria, or empty",
+ "fitScore": 0-100 (weigh: a reachable decision-maker of the kind the seller wants, revenue tier, region priority, need for the seller's services, and doing business in English if the seller requires it),
  "fitReason": "one sentence",
  "outreachAngle": "one or two sentences tailored to the seller's offer"}`;
 }
@@ -254,7 +310,7 @@ function parseJson(text) {
   try { return JSON.parse(m[0]); } catch { return null; }
 }
 
-async function investigateOne(request, c, offer, target) {
+async function investigateOne(request, c, offer, target, profile) {
   const crawlOut = await crawl(c);
   const emails = [...crawlOut.emails].filter((e) => !JUNK_EMAIL.test(e) && /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(e));
   const phoneSet = new Map();
@@ -273,7 +329,7 @@ async function investigateOne(request, c, offer, target) {
     };
   }
   try {
-    const r = await runClaude(request, { system: SYSTEM, prompt: analysisPrompt({ ...c, offer }, { ...crawlOut, emails: new Set(emails) }, target), maxTokens: 1500 });
+    const r = await runClaude(request, { system: SYSTEM, prompt: analysisPrompt({ ...c, offer }, { ...crawlOut, emails: new Set(emails) }, target, profile, c.regionTier ?? null), maxTokens: 1500 });
     ai = parseJson(r.text);
     if (!ai) aiError = "Claude's answer couldn't be read.";
   } catch (e) {
@@ -312,6 +368,10 @@ async function investigateOne(request, c, offer, target) {
     summary: String(ai?.summary || "").slice(0, 300),
     employees: ai?.employeesEstimate && num(ai.employeesEstimate.min) !== null ? { min: num(ai.employeesEstimate.min), max: num(ai.employeesEstimate.max) } : null,
     revenue: rev, inTargetRange: typeof ai?.inTargetRange === "boolean" ? ai.inTargetRange : null,
+    revenueTier: profile ? revenueTierOf(rev, profile) : "",
+    englishBusiness: typeof ai?.englishBusiness === "boolean" ? ai.englishBusiness : null,
+    matchedServices: (Array.isArray(ai?.matchedServices) ? ai.matchedServices : []).slice(0, 3).map((x) => String(x).slice(0, 80)),
+    qualification: String(ai?.qualification || "").slice(0, 300),
     fitScore: Math.max(0, Math.min(100, Math.round(num(ai?.fitScore) ?? 0))) || null,
     fitReason: String(ai?.fitReason || "").slice(0, 300), outreachAngle: String(ai?.outreachAngle || "").slice(0, 500),
     aiError,
@@ -337,14 +397,16 @@ exports.radarInvestigate = onCall({ region: REGION, secrets: [ENC_SECRET], timeo
   }
   await useQuota(wid, "investigations", targets.length);
 
-  const offer = String(request.data?.offer || "").slice(0, 600);
+  const profile = await loadProfile(wid);
+  if (profile.tiers.length) targets.forEach((t) => { if (t.regionTier === undefined) t.regionTier = regionTierOf(t, profile); });
+  const offer = String(request.data?.offer || profile.offer || "").slice(0, 800);
   const min = Number(request.data?.revenueMin) || 5_000_000, max = Number(request.data?.revenueMax) || 50_000_000;
   const target = `US$${(min / 1e6).toLocaleString("en-US")}–${(max / 1e6).toLocaleString("en-US")} million`;
 
   const done = {};
   for (let i = 0; i < targets.length; i += 3) {
     await Promise.all(targets.slice(i, i + 3).map(async (c) => {
-      try { done[c.placeId] = await investigateOne(request, c, offer, target); }
+      try { done[c.placeId] = await investigateOne(request, c, offer, target, profile); }
       catch (e) {
         if (e instanceof HttpsError) throw e;
         logger.warn("Investigation failed", { placeId: c.placeId, message: e.message });

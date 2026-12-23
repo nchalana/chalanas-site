@@ -45,10 +45,22 @@ export interface Contact {
 
 export type Role = "owner" | "admin" | "member";
 
+export interface RadarProfile {
+  offer: string;
+  decisionMakers: string;
+  exception: string;
+  qualifiers: string;
+  english: boolean;
+  enterpriseMin: number;
+  midMin: number;
+  regions: { name: string; places: string }[];
+}
+
 export interface Workspace {
   name: string;
   ownerUid: string;
   members: Record<string, Role>;
+  radarProfile?: RadarProfile;
 }
 
 export interface Profile {

@@ -8,6 +8,7 @@ import { col, useCrm } from "@/lib/crm";
 import { cx, fmtNum, fmtPhone, lsGet, lsSet, money, waLink } from "@/lib/format";
 import { useSession } from "@/auth/session";
 import { Badge, Banner, Button, Checkbox, Empty, Field, Input, Msg, PageHeader, Select } from "@/ui";
+import TargetingDrawer, { profileSummary, quickPlaces } from "@/features/radar/Targeting";
 
 interface DM { name: string; title: string; email?: string; emailSource?: string; phone?: string; mobile?: boolean; whatsapp?: string }
 interface Result {
@@ -15,6 +16,7 @@ interface Result {
   existingCompanyId?: string | null; investigated?: boolean; websiteReadable?: boolean; summary?: string; aiError?: string; fitScore?: number | null; fitReason?: string;
   revenue?: { min: number; max: number; confidence: string; basis: string } | null; employees?: { min: number; max: number } | null; outreachAngle?: string;
   decisionMakers?: DM[]; companyEmails?: string[]; personalEmails?: string[]; phones?: { number: string; whatsapp?: boolean }[];
+  regionTier?: number | null; revenueTier?: string; englishBusiness?: boolean | null; matchedServices?: string[]; qualification?: string;
 }
 interface Quota { searches: { used: number; cap: number }; investigations: { used: number; cap: number } }
 interface Hist { id: string; query: string; location: string; count: number; investigated: number }
@@ -23,15 +25,18 @@ const useRadar = create<{ searchId: string | null; query: string; location: stri
   searchId: null, query: "", location: "", results: [], selected: [], enabled: null, team: false, quota: null, history: [],
 }));
 const set = useRadar.setState;
-const REV_OPTS: [number, string][] = [[1e6, "$1M"], [5e6, "$5M"], [10e6, "$10M"], [25e6, "$25M"], [50e6, "$50M"], [100e6, "$100M"], [250e6, "$250M"], [1e9, "$1B"]];
+const REV_OPTS: [number, string][] = [[5e5, "$500k"], [1e6, "$1M"], [5e6, "$5M"], [10e6, "$10M"], [25e6, "$25M"], [50e6, "$50M"], [100e6, "$100M"], [250e6, "$250M"], [1e9, "$1B"]];
 const pref = (k: string, d = "") => lsGet(k, d);
 
 export default function Radar() {
-  const { isAdmin } = useSession();
+  const { isAdmin, workspace } = useSession();
+  const profile = workspace?.radarProfile;
+  const [targeting, setTargeting] = useState(false);
   const R = useRadar();
   const [q, setQ] = useState(R.query), [where, setWhere] = useState(R.location), [n, setN] = useState("20");
   const [min, setMin] = useState(+pref("radarMin", "5000000")), [max, setMax] = useState(+pref("radarMax", "50000000"));
   const [offer, setOffer] = useState(pref("radarOffer"));
+  useEffect(() => { if (!offer && profile?.offer) setOffer(profile.offer); }, [profile?.offer]); // eslint-disable-line react-hooks/exhaustive-deps
   const [msg, setMsg] = useState<{ text: string; ok?: boolean }>({ text: "" });
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
@@ -124,7 +129,10 @@ export default function Radar() {
   };
 
   let rows = R.results.filter((r) => (!prefs.hideCrm || !r.existingCompanyId) && (!prefs.onlyTarget || inTarget(r) === true) && (!prefs.onlyDM || (r.decisionMakers ?? []).some((d) => d.email || d.phone)));
-  rows = [...rows].sort((a, b) => (prefs.sort === "name" ? a.name.localeCompare(b.name) : (b.fitScore ?? -1) - (a.fitScore ?? -1)));
+  const tierOf = (r: Result) => r.regionTier ?? 99;
+  rows = [...rows].sort((a, b) => (prefs.sort === "name" ? a.name.localeCompare(b.name)
+    : prefs.sort === "region" ? tierOf(a) - tierOf(b) || (b.fitScore ?? -1) - (a.fitScore ?? -1)
+    : (b.fitScore ?? -1) - (a.fitScore ?? -1) || tierOf(a) - tierOf(b)));
   const sel = R.selected.filter((id) => rows.some((r) => r.placeId === id));
   const toggle = (id: string, on: boolean) => set((s) => ({ selected: on ? [...new Set([...s.selected, id])] : s.selected.filter((x) => x !== id) }));
   const qt = R.quota;
@@ -137,7 +145,8 @@ export default function Radar() {
       <form onSubmit={search} noValidate className="mb-5 rounded-[var(--radius-clay)] p-5 clay sm:p-6">
         <div className="grid items-end gap-3.5 sm:grid-cols-2 lg:grid-cols-[2fr_1.4fr_0.7fr_1.3fr]">
           <Field label="Companies to find" htmlFor="r_q"><Input id="r_q" placeholder="e.g. logistics companies, dental clinics, CA firms" value={q} onChange={(e) => setQ(e.target.value)} /></Field>
-          <Field label="Location" htmlFor="r_loc"><Input id="r_loc" placeholder="e.g. Gurugram, Dubai, Texas" value={where} onChange={(e) => setWhere(e.target.value)} /></Field>
+          <Field label="Location" htmlFor="r_loc"><Input id="r_loc" list="r_places" placeholder="e.g. Gurugram, Dubai, Texas" value={where} onChange={(e) => setWhere(e.target.value)} /></Field>
+          <datalist id="r_places">{quickPlaces(profile).map((x) => <option key={x} value={x} />)}</datalist>
           <Field label="How many" htmlFor="r_n"><Select id="r_n" value={n} onChange={(e) => setN(e.target.value)}><option>20</option><option>40</option><option>60</option></Select></Field>
           <Field label="Target revenue">
             <div className="flex items-center gap-2">
@@ -150,6 +159,10 @@ export default function Radar() {
             <Input id="r_offer" placeholder="e.g. Lead generation and performance marketing for B2B companies" value={offer} onChange={(e) => setOffer(e.target.value)} onBlur={() => lsSet("radarOffer", offer.trim())} />
           </Field>
         </div>
+        <p className="mt-4 text-[13.5px] text-slate">
+          {profile ? <>Targeting: {profileSummary(profile)}. </> : "No targeting set yet, so companies are ranked by revenue and what you offer only. "}
+          <button type="button" className="font-semibold text-ink underline" onClick={() => setTargeting(true)}>{profile ? "Edit targeting" : "Set up targeting"}</button>
+        </p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button type="submit" variant="primary" busy={busy} disabled={R.enabled === false}>Search</Button>
           {qt && <span className="text-[13.5px] text-slate">Today: {qt.searches.cap - qt.searches.used} of {qt.searches.cap} searches and {qt.investigations.cap - qt.investigations.used} of {qt.investigations.cap} investigations left</span>}
@@ -181,7 +194,7 @@ export default function Radar() {
             <Checkbox label={`Only estimated ${money(min)}–${money(max)}`} checked={prefs.onlyTarget} onChange={(e) => setPref("onlyTarget", "radarOnlyTarget", e.target.checked)} />
             <Checkbox label="Only with a decision-maker contact" checked={prefs.onlyDM} onChange={(e) => setPref("onlyDM", "radarOnlyDM", e.target.checked)} />
             <label className="flex items-center gap-2">Sort
-              <select value={prefs.sort} onChange={(e) => setPref("sort", "radarSort", e.target.value)} className="h-[34px] rounded-[10px] border-0 bg-paper px-2 pressed"><option value="fit">Best fit</option><option value="name">Name</option></select>
+              <select value={prefs.sort} onChange={(e) => setPref("sort", "radarSort", e.target.value)} className="h-[34px] rounded-[10px] border-0 bg-paper px-2 pressed"><option value="fit">Best fit</option>{profile?.regions?.length ? <option value="region">Region priority</option> : null}<option value="name">Name</option></select>
             </label>
           </div>
           {rows.length ? (
@@ -191,6 +204,7 @@ export default function Radar() {
           ) : <div className="clay"><Empty title="Nothing matches these filters">Clear a filter to see more companies.</Empty></div>}
         </>
       )}
+      <TargetingDrawer open={targeting} onClose={() => setTargeting(false)} team={R.team} />
     </>
   );
 }
@@ -214,6 +228,9 @@ function Card({ r, picked, onPick, onInvestigate, busy }: { r: Result; picked: b
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {r.existingCompanyId && <Badge tone="lav">In your CRM</Badge>}
+          {r.regionTier != null && <Badge tone={r.regionTier === 1 ? "mint" : "plain"}>Region tier {r.regionTier}</Badge>}
+          {r.revenueTier && <Badge tone={r.revenueTier === "Enterprise" ? "mint" : r.revenueTier === "Mid-market" ? "sky" : "plain"}>{r.revenueTier}</Badge>}
+          {r.englishBusiness === false && <Badge tone="rose">Website not in English</Badge>}
           {r.fitScore != null && <Badge tone={fitTone} title={r.fitReason}>Fit {r.fitScore}</Badge>}
           {r.revenue && <Badge tone="sky" title={r.revenue.basis}>~{money(r.revenue.min)}–{money(r.revenue.max)} · AI estimate, {r.revenue.confidence} confidence</Badge>}
           {!r.investigated && <Button size="sm" disabled={busy} onClick={onInvestigate}>Investigate</Button>}
@@ -245,6 +262,8 @@ function Card({ r, picked, onPick, onInvestigate, busy }: { r: Result; picked: b
             </p>
           )}
           {r.employees && <p className="text-[13.5px] text-slate"><b className="text-ink">Team size:</b> about {fmtNum(r.employees.min)}–{fmtNum(r.employees.max)} people (AI estimate)</p>}
+          {!!r.matchedServices?.length && <p className="text-[13.5px] text-slate"><b className="text-ink">Likely needs:</b> {r.matchedServices.join(", ")}</p>}
+          {r.qualification && <p className="text-[13.5px] text-slate"><b className="text-ink">Qualification:</b> {r.qualification}</p>}
           {r.outreachAngle && <p className="rounded-[14px] bg-marigold/15 px-3.5 py-2.5"><b>Outreach angle:</b> {r.outreachAngle}</p>}
         </div>
       )}
