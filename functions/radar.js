@@ -447,7 +447,7 @@ exports.radarHistory = onCall({ region: REGION, secrets: [ENC_SECRET] }, async (
         investigated: (s.results || []).filter((r) => r.investigated).length, createdAt: s.createdAt?.toDate().toISOString() || null };
     }),
     quota: await quotaStatus(wid),
-    enabled: Boolean((await integrations().catch(() => ({}))).googleMapsApiKey) || Boolean(process.env.K_SERVICE),
+    enabled: await placesAuth().then(() => true, () => false),
     team: isTeam(request),
   };
 });
