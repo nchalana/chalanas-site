@@ -19,6 +19,8 @@ export interface Company {
   notes?: string;
   source?: string;
   radar?: { placeId?: string; fitScore?: number | null; revenue?: Revenue | null; searchId?: string | null };
+  /** When it became a client (prospect → client), for conversion KPIs. */
+  wonAt?: Timestamp;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -55,6 +57,8 @@ export interface RadarProfile {
   enterpriseMin: number;
   midMin: number;
   regions: { name: string; places: string }[];
+  /** Targets from the brief, for Reports: meetings a day, client conversion %, companies researched per one contacted. */
+  kpis?: { meetingsPerDay: [number, number]; conversion: [number, number]; researchPerContact: number };
 }
 
 export interface Workspace {

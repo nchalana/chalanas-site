@@ -18,6 +18,7 @@ export const CHALANAS_BRIEF: RadarProfile = {
   qualifiers: "Right decision-maker at the right company at the right time; open to a fixed retainer with 50–75% in advance; ready to start within 1 week to 1 month; ready to sign an NDA and SOW within 48–72 hours.",
   english: true,
   minRevenue: 60_000_000,
+  kpis: { meetingsPerDay: [4, 5], conversion: [20, 80], researchPerContact: 10 },
   enterpriseMin: 5_000_000,
   midMin: 500_000,
   regions: [

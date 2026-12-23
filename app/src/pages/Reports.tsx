@@ -1,3 +1,4 @@
+import Kpis from "@/features/kpi/Kpis";
 import { Link } from "react-router";
 import { useCrm } from "@/lib/crm";
 import { fmtNum, tally } from "@/lib/format";
@@ -33,6 +34,7 @@ export default function Reports() {
   return (
     <>
       <PageHeader title="Reports" sub="A snapshot of your workspace, updated live." />
+      <Kpis />
       <StatTiles tiles={[
         { n: fmtNum(clients), label: "client companies" }, { n: fmtNum(companies.length - clients), label: "prospect companies" },
         { n: fmtNum(cc), label: "client contacts" }, { n: fmtNum(contacts.length - cc), label: "prospect contacts" },

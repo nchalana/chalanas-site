@@ -39,14 +39,14 @@ export type CompanyInput = Omit<Company, "id" | "createdAt" | "updatedAt">;
 export type ContactInput = Omit<Contact, "id" | "createdAt" | "updatedAt">;
 
 export async function addCompany(data: CompanyInput) {
-  return addDoc(col("companies"), { ...data, ...created() });
+  return addDoc(col("companies"), { ...data, ...created(), ...(data.type === "client" ? { wonAt: serverTimestamp() } : {}) });
 }
 
 /** Save a company; keeps its contacts' company name and status in step. */
 export async function saveCompany(id: string, data: CompanyInput) {
   const before = useCrm.getState().companies.find((c) => c.id === id);
   const b = writeBatch(db);
-  b.update(ref("companies", id), { ...data, ...stamp() });
+  b.update(ref("companies", id), { ...data, ...stamp(), ...(before && before.type === "prospect" && data.type === "client" ? { wonAt: serverTimestamp() } : {}) });
   useCrm.getState().contacts.filter((x) => x.companyId === id).forEach((x) => {
     const patch: Partial<Contact> = {};
     if (x.companyName !== data.name) patch.companyName = data.name;

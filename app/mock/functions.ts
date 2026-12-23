@@ -47,7 +47,7 @@ const handlers: Record<string, (d: any) => any> = {
   removeAiKey: () => { S.custKey = null; return { ok: true }; },
   aiComplete: async () => { await wait(200); return { text: "Growth-focused digital marketing for Gurugram's ambitious brands.\nWe turn clicks into customers with performance campaigns that pay for themselves.\nLet's talk about your next quarter.", usage: { inputTokens: 42, outputTokens: 51 }, billedTo: team() ? "chalanas" : "you" }; },
   radarHistory: () => ({ enabled: true, team: team(), quota: S.quota, searches: [{ id: "s0", query: "dental clinics", location: "Dubai", count: 18, investigated: 4 }] }),
-  radarSearch: async (d) => { await wait(200); S.quota.searches.used++; S.results = places.map((p) => ({ ...p })); return { searchId: "s1", results: S.results.slice(0, d.limit), quota: S.quota }; },
+  radarSearch: async (d) => { await wait(200); S.quota.searches.used++; S.results = places.map((p, i) => ({ ...p, regionTier: [2, 1, null, 3][i % 4] })); return { searchId: "s1", query: d.query || "All industries (sectors 1–4 of 24): manufacturing companies, IT services companies, logistics companies, hospitals and healthcare groups", location: d.location || "Gurugram", tier: 1, results: S.results.slice(0, d.limit), quota: S.quota }; },
   radarLoad: () => ({ searchId: "s0", query: "dental clinics", location: "Dubai", results: [{ ...places[0], placeId: "d1", name: "Smile Studio Dental", city: "Dubai", country: "UAE" }] }),
   radarInvestigate: async (d) => {
     await wait(250);
@@ -59,6 +59,8 @@ const handlers: Record<string, (d: any) => any> = {
         employees: { min: 120, max: 250 }, outreachAngle: "Their site has no lead capture; pitch a B2B lead-gen funnel for shipper enquiries.",
         decisionMakers: p.website ? [{ name: "Rohit Malhotra", title: "Founder & Managing Director", email: `rohit@${new URL(p.website).hostname}`, emailSource: "published", phone: "+919811122233", mobile: true, whatsapp: "likely" },
           { name: "Anita Rao", title: "Director, Operations", email: `anita.rao@${new URL(p.website).hostname}`, emailSource: "pattern" }] : [],
+        revenueTier: ["Enterprise", "Mid-market", "Short-term only", "Enterprise"][i % 4], englishBusiness: i % 4 !== 2,
+        matchedServices: ["Sales execution", "Business consulting"], qualification: "Owner is named and reachable; no sign yet of budget timing.",
         companyEmails: p.website ? [`info@${new URL(p.website).hostname}`] : [], phones: [{ number: "+911244550000" }] };
     });
     S.results = (S.results ?? []).map((r: any) => results.find((u: any) => u.placeId === r.placeId) ?? r);

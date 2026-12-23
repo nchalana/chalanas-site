@@ -51,3 +51,7 @@ export function writeBatch() {
     async commit() { fail(); (window as any).__batches = ((window as any).__batches ?? 0) + 1; ops.forEach((o) => o()); notify(); },
   };
 }
+export const query = (c: CollectionReference, ..._rest: unknown[]) => c;
+export const orderBy = (..._a: unknown[]) => null;
+export const limit = (..._a: unknown[]) => null;
+export async function getDocs(c: CollectionReference) { return colSnap(c.path); }

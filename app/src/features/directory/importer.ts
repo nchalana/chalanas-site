@@ -214,10 +214,10 @@ export async function runImport(plan: Plan, onProgress: (done: number, total: nu
   for (const [k, c] of plan.newCompanies) {
     const r = doc(col("companies"));
     ids.set(k, { id: r.id, ...c });
-    ops.push((b) => b.set(r, { name: c.name, type: c.type, industry: c.industry, website: c.website, email: "", phone: c.phone, city: c.city, state: c.state, country: c.country, notes: "", source: "csv-import", createdAt: serverTimestamp(), updatedAt: serverTimestamp(), createdBy: uid }));
+    ops.push((b) => b.set(r, { ...(c.type === "client" ? { wonAt: serverTimestamp() } : {}), name: c.name, type: c.type, industry: c.industry, website: c.website, email: "", phone: c.phone, city: c.city, state: c.state, country: c.country, notes: "", source: "csv-import", createdAt: serverTimestamp(), updatedAt: serverTimestamp(), createdBy: uid }));
   }
   for (const [id, type] of plan.upgrades) {
-    ops.push((b) => b.update(ref("companies", id), { type, updatedAt: serverTimestamp() }));
+    ops.push((b) => b.update(ref("companies", id), { type, updatedAt: serverTimestamp(), ...(type === "client" ? { wonAt: serverTimestamp() } : {}) }));
     existing.filter((x) => x.companyId === id && x.status === "prospect" && !plan.contacts.some((p) => p.existingId === x.id))
       .forEach((x) => ops.push((b) => b.update(ref("contacts", x.id), { status: type })));
   }

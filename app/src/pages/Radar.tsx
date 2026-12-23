@@ -57,8 +57,8 @@ export default function Radar() {
   useEffect(() => {
     if (R.team && isOwner && wid && workspace && !workspace.radarProfile)
       updateDoc(doc(db, "workspaces", wid), { radarProfile: CHALANAS_BRIEF }).then(() => toast("Targeting set from the Chalanas affiliate brief")).catch(() => {});
-    else if (R.team && isOwner && wid && workspace?.radarProfile && workspace.radarProfile.minRevenue === undefined)
-      updateDoc(doc(db, "workspaces", wid), { "radarProfile.minRevenue": CHALANAS_BRIEF.minRevenue }).catch(() => {});
+    else if (R.team && isOwner && wid && workspace?.radarProfile && (workspace.radarProfile.minRevenue === undefined || !workspace.radarProfile.kpis))
+      updateDoc(doc(db, "workspaces", wid), { "radarProfile.minRevenue": workspace.radarProfile.minRevenue ?? CHALANAS_BRIEF.minRevenue, "radarProfile.kpis": CHALANAS_BRIEF.kpis }).catch(() => {});
   }, [R.team, isOwner, wid, workspace]);
 
   const setPref = (k: keyof typeof prefs, store: string, v: boolean | string) => { lsSet(store, typeof v === "boolean" ? (v ? "1" : "0") : v); setPrefs((p) => ({ ...p, [k]: v })); };
