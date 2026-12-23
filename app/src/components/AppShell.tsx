@@ -117,12 +117,14 @@ export default function AppShell() {
         <button type="button" className="cg-search" title="Search (Ctrl K)" onClick={() => searchRef.current?.focus()}>
           <Search size={19} aria-hidden /><span className="cg-label">Search</span><kbd className="cg-label">Ctrl K</kbd>
         </button>
+        <div className="cg-scroll">
         <div className="cg-divider" />
         <div className="cg-section">MAIN</div>
         <ul className="space-y-0.5">{MAIN.map(item)}</ul>
         <div className="cg-divider" />
         <div className="cg-section">WORKSPACE</div>
         <ul className="space-y-0.5">{WORKSPACE.map(item)}</ul>
+        </div>
         <NavLink to="/app/profile" className="cg-foot" title="My profile">
           <span className="cg-avatar">{user?.photoURL ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" /> : initials(name, user?.email)}</span>
           <span className="cg-label min-w-0"><b className="truncate">{name || "Your profile"}</b><small className="truncate">{user?.email}</small></span>
