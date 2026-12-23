@@ -290,6 +290,21 @@ a{color:#2A3570}</style></head><body><main><h1>${title}</h1><p>${message}</p>${f
 // POST unsubscribes — used by the button and by mail apps' one-click unsubscribe.
 exports.unsubscribe = onRequest({ region: REGION, invoker: "public" }, async (req, res) => {
   res.set("Cache-Control", "no-store");
+  // Outreach emails: ?o=<workspace>.<contact>&t=<token>
+  if (req.query.o) {
+    const o = String(req.query.o), t = String(req.query.t || "");
+    if (req.method === "POST") {
+      const email = await outreach.optOut(o, t);
+      if (!email) { res.status(404).send(page("Link not recognised", "We couldn't find this email. You may already have opted out.")); return; }
+      res.send(page("You won't hear from us again", `${escapeHtml(email)} has been removed and won't receive any more emails from us.`));
+      return;
+    }
+    const email = await outreach.optOutEmail(o, t);
+    if (!email) { res.status(404).send(page("Link not recognised", "We couldn't find this email. You may already have opted out.")); return; }
+    res.send(page("Stop these emails?", `${escapeHtml(email)} won't receive any more emails from us.`,
+      `<form method="post" action="/unsubscribe?o=${encodeURIComponent(o)}&t=${encodeURIComponent(t)}"><button type="submit">Stop emails</button></form>`));
+    return;
+  }
   const id = String(req.query.id || req.body?.id || "");
   const t = String(req.query.t || req.body?.t || "");
 
@@ -338,3 +353,9 @@ Object.assign(exports, require("./platform"));
 
 // ---------- Radar ----------
 Object.assign(exports, require("./radar"));
+
+// ---------- Outreach: approved sequences, sent and followed up automatically ----------
+const outreach = require("./outreach");
+exports.outreachDraft = outreach.outreachDraft;
+exports.outreachUpdate = outreach.outreachUpdate;
+exports.outreachTick = outreach.outreachTick;

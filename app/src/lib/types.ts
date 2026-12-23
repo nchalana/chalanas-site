@@ -61,11 +61,33 @@ export interface RadarProfile {
   kpis?: { meetingsPerDay: [number, number]; conversion: [number, number]; researchPerContact: number };
 }
 
+export interface OutreachSettings {
+  enabled: boolean;
+  senderEmail: string;
+  senderName: string;
+  signature: string;
+  address: string;
+  bookingUrl: string;
+  dailyLimit: number;
+}
+
+export interface OutreachStep { subject: string; body: string; afterDays: number; status: "draft" | "sent" | "failed"; sentAt?: number; error?: string }
+export interface Outreach {
+  id: string;
+  contactId: string; companyId: string; companyName: string; name: string; title: string; email: string; country: string;
+  steps: OutreachStep[];
+  step?: number;
+  status: "draft" | "approved" | "active" | "done" | "replied" | "stopped" | "optedOut" | "failed";
+  firstSentAt?: number; lastSentAt?: number;
+  createdAt?: Timestamp; approvedAt?: Timestamp; repliedAt?: Timestamp;
+}
+
 export interface Workspace {
   name: string;
   ownerUid: string;
   members: Record<string, Role>;
   radarProfile?: RadarProfile;
+  outreach?: OutreachSettings;
 }
 
 export interface Profile {

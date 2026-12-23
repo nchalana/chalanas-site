@@ -37,6 +37,10 @@ export default function Kpis() {
     queryFn: async () => (await getDocs(query(collection(db, "workspaces", wid!, "radarSearches"), orderBy("createdAt", "desc"), limit(300)))).docs
       .flatMap((d) => ((d.data().results ?? []) as { investigatedAt?: string }[]).map((r) => r.investigatedAt).filter(Boolean) as string[]),
   });
+  const outreach = useQuery({
+    queryKey: ["kpiOutreach", wid], enabled: Boolean(wid), staleTime: 60_000,
+    queryFn: async () => (await getDocs(collection(db, "workspaces", wid!, "outreach"))).docs.map((d) => d.data() as { status: string; firstSentAt?: number; steps?: { sentAt?: number }[] }),
+  });
   const cal = useCalendarStatus();
   const calOn = anyConnected(cal.data);
   const events = useQuery({
@@ -58,12 +62,17 @@ export default function Kpis() {
   const won = companies.filter((c) => c.type === "client" && ms(c.wonAt) >= from).length;
   const prospectsAdded = companies.filter((c) => c.source === "radar" && ms(c.createdAt) >= from).length;
   const conversion = meetings ? Math.round((won / meetings) * 100) : null;
+  const ob = outreach.data ?? [];
+  const contacted = ob.filter((o) => (o.firstSentAt ?? 0) >= from).length;
+  const replied = ob.filter((o) => o.status === "replied" && (o.firstSentAt ?? 0) >= from).length;
+  const waiting = ob.filter((o) => o.status === "draft").length;
+  const sendingOn = Boolean(workspace?.outreach?.enabled);
 
   const n = DAYS[period];
   const tiles = [
     { label: "Meetings with prospects", value: meetings, target: kpis ? [kpis.meetingsPerDay[0] * n, kpis.meetingsPerDay[1] * n] as const : null, note: calOn ? "From your calendar, with people in your Directory" : "Connect a calendar to count these" },
-    { label: "Companies researched", value: researched, target: null, note: kpis ? `Brief: ${kpis.researchPerContact} researched for every 1 contacted` : "Investigated in Radar" },
-    { label: "Prospects contacted", value: null as number | null, target: null, note: "Counted once outreach emails send from the app" },
+    { label: "Companies researched", value: researched, target: kpis && contacted ? [contacted * kpis.researchPerContact, contacted * kpis.researchPerContact] as const : null, note: kpis ? `Brief: ${kpis.researchPerContact} researched for every 1 contacted` : "Investigated in Radar" },
+    { label: "Prospects contacted", value: contacted, target: null, note: contacted ? `${replied} replied (${Math.round((replied / contacted) * 100)}%)` : "First emails sent from Campaigns" },
     { label: "Clients won", value: won, target: null, note: conversion != null && kpis ? `${conversion}% of meetings (brief: ${kpis.conversion[0]}–${kpis.conversion[1]}%)` : "Companies moved from prospect to client" },
     { label: "Prospects added from Radar", value: prospectsAdded, target: null, note: "New companies saved from Radar" },
   ];
@@ -75,7 +84,9 @@ export default function Kpis() {
     { ok: radar.data?.enabled !== false, text: radar.data?.enabled === false ? "Radar can't search: Google Maps isn't connected." : "Radar is on and finding companies.", fix: radar.data?.enabled === false ? { label: "Settings", to: "/app/settings" } : undefined },
     { ok: Boolean(workspace?.radarProfile), text: workspace?.radarProfile ? "Targeting is set, so Radar ranks companies by the brief." : "No targeting yet, so Radar can't rank companies by your brief.", fix: workspace?.radarProfile ? undefined : { label: "Set up targeting", to: "/app/radar" } },
     { ok: calOn, text: calOn ? "Your calendar is connected, so meetings are counted." : "Meetings can't be counted: your calendar isn't connected.", fix: calOn ? undefined : { label: "Connect in My profile", to: "/app/profile" } },
-    { ok: false, text: "Prospects can't be contacted from the app yet: outreach emails, follow-ups and reply tracking are the next build. Until then, contacts, conversion and the research-to-contact ratio can't be measured." },
+    { ok: sendingOn, text: sendingOn ? "Campaigns sending is on: approved emails and follow-ups go out automatically." : "Campaigns sending is off, so no prospect is being contacted.", fix: sendingOn ? undefined : { label: "Sending settings", to: "/app/campaigns" } },
+    ...(waiting ? [{ ok: false, text: `${fmtNum(waiting)} ${waiting === 1 ? "email is" : "emails are"} waiting for your approval.`, fix: { label: "Review in Campaigns", to: "/app/campaigns" } }] : []),
+    { ok: true, text: "Replies are marked by hand for now (\"They replied\" in Campaigns), which stops the follow-ups. Reading the inbox automatically comes next." },
     ...(radar.data?.team && mx.data !== undefined ? [{ ok: mx.data === true, text: mx.data ? "sales@chalanas.in can receive mail." : "sales@chalanas.in isn't set up yet, so outreach has no address to send from or receive replies at.", fix: mx.data ? undefined : { label: "Add chalanas.in to Google Workspace", href: "https://admin.google.com/ac/domains/manage" } }] : []),
     ...(noEmail ? [{ ok: false, text: `${fmtNum(noEmail)} ${noEmail === 1 ? "contact" : "contacts"} saved from Radar ${noEmail === 1 ? "has" : "have"} no email, so ${noEmail === 1 ? "it" : "they"} can't be reached by email.`, fix: { label: "See in Directory", to: "/app/directory" } }] : []),
   ];

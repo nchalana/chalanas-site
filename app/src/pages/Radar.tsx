@@ -112,6 +112,7 @@ export default function Radar() {
     const uid = auth.currentUser?.uid ?? "";
     const b = writeBatch(db);
     const linked = new Map<string, string>();
+    const toWrite: string[] = [];
     let nCo = 0, nCt = 0;
     for (const r of picks) {
       let companyId = r.existingCompanyId ?? "", companyName = r.name;
@@ -128,7 +129,8 @@ export default function Radar() {
         const key = `${d.name.toLowerCase()}|${companyId}`;
         if ((d.email && byEmail.has(d.email.toLowerCase())) || byNameCo.has(key)) continue;
         byNameCo.add(key); if (d.email) byEmail.add(d.email.toLowerCase());
-        b.set(doc(col("contacts")), { name: d.name, title: d.title ?? "", email: d.email ?? "", phone: d.mobile ? "" : d.phone ?? "", mobile: d.mobile ? d.phone ?? "" : "",
+        const cref = doc(col("contacts")); if (d.email) toWrite.push(cref.id);
+        b.set(cref, { name: d.name, title: d.title ?? "", email: d.email ?? "", phone: d.mobile ? "" : d.phone ?? "", mobile: d.mobile ? d.phone ?? "" : "",
           city: r.city ?? "", state: r.state ?? "", country: r.country ?? "", status: "prospect", companyId, companyName,
           source: "radar", emailSource: d.emailSource ?? "", whatsapp: d.whatsapp ?? "", createdAt: serverTimestamp(), updatedAt: serverTimestamp(), createdBy: uid });
         nCt++;
@@ -139,6 +141,9 @@ export default function Radar() {
       await b.commit();
       set((s) => ({ selected: [], results: s.results.map((r) => (linked.has(r.placeId) ? { ...r, existingCompanyId: linked.get(r.placeId) } : r)) }));
       toast(`Added ${nCo} ${nCo === 1 ? "company" : "companies"} and ${nCt} ${nCt === 1 ? "contact" : "contacts"} to Prospects`);
+      // write the first emails straight away; they wait in Campaigns for approval
+      if (toWrite.length) callFn<{ drafted: number }>("outreachDraft", { contactIds: toWrite.slice(0, 10) })
+        .then((r) => r.drafted && toast(`${r.drafted} ${r.drafted === 1 ? "email" : "emails"} written for your approval in Campaigns`)).catch(() => {});
     } catch (err) { console.error(err); toast("Couldn't add to Prospects. Try again."); }
   };
 

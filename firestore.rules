@@ -28,6 +28,8 @@ service cloud.firestore {
 
       // CRM records: every member can view; only admins can add, import, edit or delete.
       match /companies/{id} { allow read: if isMember(wid); allow write: if isAdmin(wid); }
+      // Outreach sequences: members can view; only Cloud Functions write them.
+      match /outreach/{id} { allow read: if isMember(wid); }
       match /contacts/{id}  { allow read: if isMember(wid); allow write: if isAdmin(wid); }
       // meetings booked from the Scheduler: written by Cloud Functions, readable by members
       match /meetings/{id}  { allow read: if isMember(wid); }

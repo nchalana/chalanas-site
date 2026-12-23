@@ -1,5 +1,6 @@
 // Fake callable Cloud Functions with realistic responses. window.__calls records every call for assertions.
 import { auth } from "./auth";
+import { doc, setDoc, updateDoc, deleteDoc } from "./firestore";
 const calls: { name: string; data: any }[] = ((window as any).__calls = []);
 const err = (code: string, message: string) => Object.assign(new Error(message), { code: `functions/${code}` });
 const team = () => ["nav@wackowave.com", "abhishek@chalanas.com"].includes(auth.currentUser?.email ?? "") && !!auth.currentUser?.emailVerified;
@@ -20,7 +21,32 @@ const places = [
   ["p4", "BlueLine Express", "https://blueline.example", "Courier service", "Gurugram"],
 ].map(([placeId, name, website, category, city]) => ({ placeId, name, website, category, city, state: "Haryana", country: "India", phone: "+91 124 455 0000", rating: 4.3, reviews: 212, existingCompanyId: null, investigated: false }));
 
+const st = () => (window as any).__store as Map<string, any>;
+const wsId = () => [...st().keys()].find((k) => /^workspaces\/[^/]+$/.test(k))!.split("/")[1];
 const handlers: Record<string, (d: any) => any> = {
+  outreachDraft: async (d) => {
+    await wait(150); const w = wsId(); let n = 0;
+    const ids: string[] = d.contactIds?.length ? d.contactIds : [...st().keys()].filter((k) => k.startsWith(`workspaces/${w}/contacts/`) && st().get(k).email && st().get(k).status === "prospect" && !st().has(`workspaces/${w}/outreach/${k.split("/").pop()}`)).map((k) => k.split("/").pop()!);
+    for (const id of ids.slice(0, 10)) {
+      const c = st().get(`workspaces/${w}/contacts/${id}`); if (!c?.email) continue;
+      await setDoc(doc(null, `workspaces/${w}/outreach/${id}`), { contactId: id, companyId: c.companyId || "", companyName: c.companyName || "", name: c.name, title: c.title || "", email: c.email, country: c.country || "", status: "draft",
+        steps: [{ subject: `${c.companyName || "Your team"} and growth in 2027`, body: `Hi ${c.name.split(" ")[0]},\n\nA short note about ${c.companyName}.`, afterDays: 0, status: "draft" },
+          { subject: "Re: growth", body: "One more thought.", afterDays: 3, status: "draft" }, { subject: "Re: growth", body: "Last note.", afterDays: 7, status: "draft" }] });
+      n++;
+    }
+    return { drafted: n, skipped: [] };
+  },
+  outreachUpdate: async (d) => {
+    const w = wsId(); const ids: string[] = d.ids ?? [d.id];
+    for (const id of ids) {
+      const ref = doc(null, `workspaces/${w}/outreach/${id}`);
+      if (d.action === "approve") await updateDoc(ref, { status: "approved" });
+      else if (d.action === "skip") await deleteDoc(ref);
+      else if (d.action === "edit") await updateDoc(ref, { steps: st().get(ref.path).steps.map((x: any, i: number) => ({ ...x, ...(d.steps[i] ?? {}) })) });
+      else await updateDoc(ref, { status: d.action === "replied" ? "replied" : "stopped" });
+    }
+    return { done: ids.length };
+  },
   subscribeNewsletter: () => ({ ok: true }),
   calendarStatus: () => S.cal,
   calendarConnectStart: (d) => ({ url: `/app/profile?calendar_connected=${d.provider}` }),
