@@ -21,19 +21,27 @@ const FIELDS: Record<string, string[]> = {
   location: ["location", "address", "address1formatted"],
   status: ["status", "type", "stage", "relationship", "leadstatus"],
   status2: ["lifecyclestage", "lifecycle"],
+  bounce: ["emailhardbouncereason", "hardbouncereason", "bouncereason", "emailbouncereason", "bounced", "emailbounced", "hardbounce"],
   industry: ["industry", "sector", "vertical", "category"],
   website: ["website", "web", "url", "site", "domain", "companywebsite", "websiteurl", "website1value", "companydomainname"],
 };
 export const FIELD_LABELS: Record<string, string> = {
   name: "Name", firstName: "First name", lastName: "Last name", email: "Email", phone: "Phone", mobile: "Mobile",
-  company: "Company", title: "Title", city: "City", state: "State", country: "Country", location: "Location", status: "Status", status2: "Lifecycle stage", industry: "Industry", website: "Website",
+  company: "Company", title: "Title", city: "City", state: "State", country: "Country", location: "Location", status: "Status", status2: "Lifecycle stage", bounce: "Bounce", industry: "Industry", website: "Website",
 };
 const norm = (h: string) => String(h ?? "").replace(/^\uFEFF/, "").trim().toLowerCase().replace(/[\s_\-.()]/g, "");
 
-export interface Row { name: string; email: string; title: string; phone: string; mobile: string; company: string; city: string; state: string; country: string; industry: string; website: string; status: Status | "" }
+export interface Row { name: string; email: string; title: string; phone: string; mobile: string; company: string; city: string; state: string; country: string; industry: string; website: string; bounced: boolean; status: Status | "" }
 export interface Parsed { rows: Row[]; found: string[]; hasStatus: boolean; companyOnly: boolean; headers: string[]; companyCol: number; error: string }
 
 const pickStatus = (a: Status | "", b: Status | ""): Status | "" => (a === "client" || b === "client" ? "client" : a || b);
+
+/** Matching key for company names: "Accenture, Inc." and "accenture" are the same company. */
+export function coKey(name: string): string {
+  let k = String(name ?? "").toLowerCase().replace(/&/g, " and ").replace(/[.,'’"()]/g, " ").replace(/\s+/g, " ").trim(), prev = "";
+  while (k !== prev) { prev = k; k = k.replace(/\s+(inc|llc|ltd|limited|pvt|private|corp|corporation|co|plc|gmbh|llp|pte)$/, "").trim(); }
+  return k;
+}
 
 export function readStatus(v: string): Status | "" {
   const t = String(v ?? "").trim().toLowerCase();
@@ -77,7 +85,7 @@ export function parseFile(text: string, mode: "contacts" | "companies" = "contac
       else if (parts.length === 2) [city, country] = parts;
       else city = parts[0] ?? "";
     }
-    return { name, email, title: get(r, "title"), phone: first(get(r, "phone")), mobile: first(get(r, "mobile")), company: coName(get(r, "company")), city, state, country, industry: get(r, "industry"), website: get(r, "website"), status: pickStatus(readStatus(get(r, "status")), readStatus(get(r, "status2"))) };
+    return { name, email, title: get(r, "title"), phone: first(get(r, "phone")), mobile: first(get(r, "mobile")), company: coName(get(r, "company")), city, state, country, industry: get(r, "industry"), website: get(r, "website"), bounced: !/^(|no|false|0|none|n)$/i.test(get(r, "bounce")), status: pickStatus(readStatus(get(r, "status")), readStatus(get(r, "status2"))) };
   }).filter((r) => r.name || r.email || r.company);
   return { rows, found: Object.keys(idx).filter((k) => idx[k] > -1), hasStatus: idx.status > -1 || idx.status2 > -1, companyOnly, headers, companyCol: idx.company, error: rows.length ? "" : "No rows with a name, email or company found in the file." };
 }
@@ -89,14 +97,32 @@ export interface Plan {
   upgrades: Map<string, Status>;
   byName: Map<string, Company>;
   merges: string[];
-  counts: { contacts: number; added: number; updated: number; invalidEmail: number; newClients: number; newProspects: number; upgraded: number; merged: number };
+  bouncedIds: string[];
+  companyMerges: { from: string; to: string; toName: string }[];
+  counts: { contacts: number; added: number; updated: number; invalidEmail: number; newClients: number; newProspects: number; upgraded: number; merged: number; bounced: number; companiesMerged: number };
 }
 
 /** Works out what an import will do, without writing anything. `forceAs` overrides the file's Status column. */
 export function planImport(input: Row[], forceAs: Status | "" = ""): Plan {
   const { companies, contacts: existing } = useCrm.getState();
   const rows = input.map((r) => ({ ...r, status: forceAs || r.status }));
-  const byName = new Map(companies.map((c) => [c.name.trim().toLowerCase(), c]));
+  // same company spelt slightly differently, or created twice by earlier imports: one record each
+  const groups = new Map<string, Company[]>();
+  for (const c of companies) { const k = coKey(c.name); if (k) groups.set(k, [...(groups.get(k) ?? []), c]); }
+  const nContacts = new Map<string, number>();
+  for (const c of existing) if (c.companyId) nContacts.set(c.companyId, (nContacts.get(c.companyId) ?? 0) + 1);
+  const byName = new Map<string, Company>();
+  const companyMerges: Plan["companyMerges"] = [];
+  const upgrades: Plan["upgrades"] = new Map();
+  for (const [k, list] of groups) {
+    const mergeable = (c: Company) => c.source === "csv-import" && !c.notes;
+    const keep = [...list].sort((a, b) => Number(mergeable(a)) - Number(mergeable(b)) || (nContacts.get(b.id) ?? 0) - (nContacts.get(a.id) ?? 0))[0];
+    byName.set(k, keep);
+    for (const c of list) if (c.id !== keep.id && mergeable(c)) {
+      companyMerges.push({ from: c.id, to: keep.id, toName: keep.name });
+      if (c.type === "client" && keep.type !== "client") upgrades.set(keep.id, "client");
+    }
+  }
   const byEmail = new Map(existing.filter((c) => c.email).map((c) => [c.email!.toLowerCase(), c]));
   const nameKey = (n: string, co?: string) => `${n.trim().toLowerCase()}|${(co ?? "").trim().toLowerCase()}`;
   const byNameCo = new Map(existing.map((c) => [nameKey(c.name, c.companyName), c]));
@@ -105,9 +131,10 @@ export function planImport(input: Row[], forceAs: Status | "" = ""): Plan {
   const bare = new Map<string, Contact>();
   for (const c of existing) if (!c.email && !c.companyId && !c.phone && !c.mobile && c.name) bare.set(c.name.trim().toLowerCase(), c);
   const merges: string[] = [];
+  const bouncedIds: string[] = [];
+  let bounced = 0;
   const used = new Set<string>();
   const newCompanies: Plan["newCompanies"] = new Map();
-  const upgrades: Plan["upgrades"] = new Map();
   const out: PlannedContact[] = [];
   let updated = 0, invalidEmail = 0;
   const seen = new Set<string>();
@@ -115,7 +142,16 @@ export function planImport(input: Row[], forceAs: Status | "" = ""): Plan {
   for (const r of rows) {
     if (r.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email)) { invalidEmail++; r.email = ""; }
     if (r.email) { if (seen.has(r.email)) continue; seen.add(r.email); }
-    const companyKey = r.company.toLowerCase();
+    if (r.bounced) {
+      // an email that bounced is no use: leave it out, and remove anyone already saved with it
+      bounced++;
+      const ex = r.email && byEmail.get(r.email);
+      if (ex) bouncedIds.push(ex.id);
+      const b = bare.get(r.name.trim().toLowerCase());
+      if (b) { bouncedIds.push(b.id); bare.delete(r.name.trim().toLowerCase()); }
+      continue;
+    }
+    const companyKey = coKey(r.company);
     if (r.company) {
       const ex = byName.get(companyKey);
       if (ex) { if (r.status === "client" && ex.type !== "client") upgrades.set(ex.id, "client"); }
@@ -147,8 +183,8 @@ export function planImport(input: Row[], forceAs: Status | "" = ""): Plan {
   }
   const nc = [...newCompanies.values()];
   return {
-    contacts: out, newCompanies, upgrades, byName, merges,
-    counts: { contacts: out.length, added: out.length - updated, updated, invalidEmail, newClients: nc.filter((c) => c.type === "client").length, newProspects: nc.filter((c) => c.type !== "client").length, upgraded: upgrades.size, merged: merges.length },
+    contacts: out, newCompanies, upgrades, byName, merges, bouncedIds, companyMerges,
+    counts: { contacts: out.length, added: out.length - updated, updated, invalidEmail, newClients: nc.filter((c) => c.type === "client").length, newProspects: nc.filter((c) => c.type !== "client").length, upgraded: upgrades.size, merged: merges.length, bounced, companiesMerged: companyMerges.length },
   };
 }
 
@@ -168,7 +204,12 @@ export async function runImport(plan: Plan, onProgress: (done: number, total: nu
     existing.filter((x) => x.companyId === id && x.status === "prospect" && !plan.contacts.some((p) => p.existingId === x.id))
       .forEach((x) => ops.push((b) => b.update(ref("contacts", x.id), { status: type })));
   }
-  for (const id of plan.merges) ops.push((b) => b.delete(ref("contacts", id)));
+  for (const id of [...plan.merges, ...plan.bouncedIds]) ops.push((b) => b.delete(ref("contacts", id)));
+  const gone = new Set([...plan.merges, ...plan.bouncedIds, ...plan.contacts.map((c) => c.existingId)]);
+  for (const m of plan.companyMerges) {
+    existing.filter((x) => x.companyId === m.from && !gone.has(x.id)).forEach((x) => ops.push((b) => b.update(ref("contacts", x.id), { companyId: m.to, companyName: m.toName })));
+    ops.push((b) => b.delete(ref("companies", m.from)));
+  }
   for (const c of plan.contacts) {
     const co = c.companyKey ? ids.get(c.companyKey) : undefined;
     const data: Partial<Contact> = {
