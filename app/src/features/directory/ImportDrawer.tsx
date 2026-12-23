@@ -7,7 +7,7 @@ import { downloadTemplate, FIELD_LABELS, parseFile, planImport, runImport, type 
 
 type As = "file" | Status;
 
-export default function ImportDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function ImportDrawer({ open, onClose, defaultAs, mode = "contacts" }: { open: boolean; onClose: () => void; defaultAs?: "client" | "prospect"; mode?: "contacts" | "companies" }) {
   const [parsed, setParsed] = useState<Parsed | null>(null);
   const [fileName, setFileName] = useState("");
   const [as, setAs] = useState<As>("file");
@@ -22,9 +22,9 @@ export default function ImportDrawer({ open, onClose }: { open: boolean; onClose
     if (!file) return;
     if (!/\.csv$/i.test(file.name) && file.type !== "text/csv") { setMsg({ text: "Choose a .csv file. In Excel, use File → Save As → CSV." }); return; }
     file.text().then((text) => {
-      const p = parseFile(text);
+      const p = parseFile(text, mode);
       setParsed(p); setFileName(file.name);
-      setAs(p.hasStatus ? "file" : "prospect");
+      setAs(defaultAs ?? (p.hasStatus ? "file" : "prospect"));
       setMsg({ text: p.error });
     });
   };
@@ -35,7 +35,8 @@ export default function ImportDrawer({ open, onClose }: { open: boolean; onClose
     try {
       await runImport(plan, (d, t) => setMsg({ text: `Importing… ${Math.round((d / t) * 100)}%`, ok: true }));
       const c = plan.counts;
-      toast(`Imported ${fmtNum(c.contacts)} contacts${c.newClients + c.newProspects ? `, ${fmtNum(c.newClients + c.newProspects)} new companies` : ""}`);
+      const nCo = c.newClients + c.newProspects;
+      toast(c.contacts ? `Imported ${fmtNum(c.contacts)} contacts${nCo ? `, ${fmtNum(nCo)} new companies` : ""}` : `Imported ${fmtNum(nCo)} ${nCo === 1 ? "company" : "companies"}`);
       close();
     } catch (e) {
       console.error(e);
@@ -45,17 +46,19 @@ export default function ImportDrawer({ open, onClose }: { open: boolean; onClose
   };
 
   const c = plan?.counts;
+  const nCompanies = c ? c.newClients + c.newProspects : 0;
+  const goLabel = !plan ? "Import" : plan.contacts.length ? `Import ${fmtNum(plan.contacts.length)} ${plan.contacts.length === 1 ? "contact" : "contacts"}` : nCompanies ? `Import ${fmtNum(nCompanies)} ${nCompanies === 1 ? "company" : "companies"}` : "Nothing new to import";
   return (
-    <Drawer open={open} onClose={close} title="Import contacts" wide
+    <Drawer open={open} onClose={close} title={mode === "companies" ? "Import companies" : "Import contacts"} wide
       footer={<><span className="flex-1" /><Button onClick={close}>Cancel</Button>
-        <Button variant="primary" busy={busy} disabled={!plan?.contacts.length} onClick={go}>{plan ? `Import ${fmtNum(plan.contacts.length)} ${plan.contacts.length === 1 ? "contact" : "contacts"}` : "Import"}</Button></>}>
-      <p className="mb-4 text-slate">Upload a CSV exported from Excel, Google Sheets or another CRM. Companies that don't exist yet are created as clients or prospects.</p>
+        <Button variant="primary" busy={busy} disabled={!plan || !(plan.contacts.length || nCompanies || c?.upgraded)} onClick={go}>{goLabel}</Button></>}>
+      <p className="mb-4 text-slate">Upload a CSV exported from Excel, Google Sheets or another CRM. It can be a list of companies, a list of contacts, or both: companies that don't exist yet are created as clients or prospects, and contacts are linked to them.</p>
       <label onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); load(e.dataTransfer.files[0]); }}
         className={`relative block cursor-pointer rounded-[22px] px-5 py-8 text-center pressed ${over ? "ring-3 ring-ink-soft/30" : ""}`}>
         <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => load(e.target.files?.[0])} />
         <strong className="block">{fileName || "Choose a CSV file"}</strong><span className="text-sm text-slate">{fileName ? "Choose another file" : "or drag it here"}</span>
       </label>
-      <p className="mt-3.5 text-[13.5px] text-slate">Columns it reads: Name, Title, Company, Email, Phone, Mobile, City, State, Country, Status (Client or Prospect).{" "}
+      <p className="mt-3.5 text-[13.5px] text-slate">Columns it reads: Company, Industry, Website, Name, Title, Email, Phone, Mobile, City, State, Country, Status (Client or Prospect).{" "}
         <Button variant="ghost" className="!h-auto !p-0 !text-sm" onClick={downloadTemplate}>Download a template</Button></p>
 
       <Field label="Add everyone in this file as" className="mt-5" hint={parsed && !parsed.hasStatus ? "This file has no Status column, so choose Clients or Prospects." : "Rows without a status are added as prospects."}>
@@ -65,24 +68,27 @@ export default function ImportDrawer({ open, onClose }: { open: boolean; onClose
       {plan && c && (
         <>
           <ul className="mt-5 grid grid-cols-2 gap-3">
-            {[[c.added, "new contacts"], [c.updated, "existing contacts updated"], [c.newClients, "new clients"], [c.newProspects, "new prospects"]].map(([n, l]) => (
+            {(parsed?.companyOnly ? [[c.newClients, "new clients"], [c.newProspects, "new prospects"]] : [[c.added, "new contacts"], [c.updated, "existing contacts updated"], [c.newClients, "new clients"], [c.newProspects, "new prospects"]]).map(([n, l]) => (
               <li key={l as string} className="rounded-[18px] px-4 py-3.5 clay-sm"><strong className="wdth-80 block text-2xl leading-tight font-bold">{fmtNum(n as number)}</strong><span className="text-[13px] text-slate">{l}</span></li>
             ))}
           </ul>
-          <p className="mt-3.5 text-[13.5px] text-slate">Existing contacts are matched by email (or by name and company) and updated rather than duplicated. Imports can turn prospects into clients but never the reverse.</p>
+          <p className="mt-3.5 text-[13.5px] text-slate">{parsed?.companyOnly ? "Companies already in your list are skipped, so nothing is duplicated." : <>Existing contacts are matched by email (or by name and company) and updated rather than duplicated. Imports can turn prospects into clients but never the reverse.</>}</p>
           {c.upgraded > 0 && <p className="mt-2 text-[13.5px] text-slate">{fmtNum(c.upgraded)} existing {c.upgraded === 1 ? "prospect becomes a client" : "prospects become clients"}.</p>}
           {c.invalidEmail > 0 && <p className="mt-2 text-[13.5px] text-slate">{fmtNum(c.invalidEmail)} invalid email {c.invalidEmail === 1 ? "address was" : "addresses were"} left blank.</p>}
           <p className="mt-3 text-[13.5px] text-slate">Columns found: {parsed!.found.map((k) => <code key={k} className="mr-1 rounded-md bg-paper px-1.5 text-[12.5px]">{FIELD_LABELS[k]}</code>)}</p>
           <div className="mt-3.5 overflow-x-auto rounded-[16px] pressed">
             <table className="w-full text-[13px]">
-              <thead><tr>{["Name", "Company", "Email", "Location", "Status"].map((h) => <th key={h} className="border-b border-line px-2.5 py-2 text-left font-semibold whitespace-nowrap text-slate">{h}</th>)}</tr></thead>
-              <tbody>{plan.contacts.slice(0, 5).map((r, i) => (
-                <tr key={i}><td className="px-2.5 py-2 whitespace-nowrap">{r.name}</td><td className="px-2.5 py-2 whitespace-nowrap">{r.company}</td><td className="px-2.5 py-2 whitespace-nowrap">{r.email}</td>
-                  <td className="px-2.5 py-2 whitespace-nowrap">{[r.city, r.state, r.country].filter(Boolean).join(", ")}</td><td className="px-2.5 py-2"><Tag status={r.status} /></td></tr>
+              <thead><tr>{(plan.contacts.length ? ["Name", "Company", "Email", "Location", "Status"] : ["Company", "Industry", "Website", "Location", "Status"]).map((h) => <th key={h} className="border-b border-line px-2.5 py-2 text-left font-semibold whitespace-nowrap text-slate">{h}</th>)}</tr></thead>
+              <tbody>{(plan.contacts.length
+                ? plan.contacts.map((r) => [r.name, r.company, r.email, r.city, r.state, r.country, r.status] as const)
+                : [...plan.newCompanies.values()].map((r) => [r.name, r.industry, r.website, r.city, r.state, r.country, r.type] as const)
+              ).slice(0, 5).map(([a, b, e, city, state, country, status], i) => (
+                <tr key={i}><td className="px-2.5 py-2 whitespace-nowrap">{a}</td><td className="px-2.5 py-2 whitespace-nowrap">{b}</td><td className="px-2.5 py-2 whitespace-nowrap">{e}</td>
+                  <td className="px-2.5 py-2 whitespace-nowrap">{[city, state, country].filter(Boolean).join(", ")}</td><td className="px-2.5 py-2"><Tag status={status} /></td></tr>
               ))}</tbody>
             </table>
           </div>
-          {plan.contacts.length > 5 && <p className="mt-2 text-[13.5px] text-slate">Showing 5 of {fmtNum(plan.contacts.length)} rows.</p>}
+          {(plan.contacts.length || nCompanies) > 5 && <p className="mt-2 text-[13.5px] text-slate">Showing 5 of {fmtNum(plan.contacts.length || nCompanies)} rows.</p>}
         </>
       )}
       <div className="mt-3"><Msg text={msg.text} ok={msg.ok} /></div>

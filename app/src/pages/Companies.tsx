@@ -5,6 +5,7 @@ import { fmtNum, loc, matches } from "@/lib/format";
 import type { Company, Status } from "@/lib/types";
 import { useSession } from "@/auth/session";
 import { useRecordDrawers } from "@/features/records";
+import ImportDrawer from "@/features/directory/ImportDrawer";
 import DataTable, { Toolbar, toolInput } from "@/components/DataTable";
 import { Button, Empty, PageHeader, Tag } from "@/ui";
 
@@ -15,6 +16,7 @@ export default function Companies({ type }: { type: "all" | Status }) {
   const [q, setQ] = useState(params.get("q") ?? "");
   const [typeFilter, setTypeFilter] = useState<"" | Status>("");
   const { drawers, openCompany } = useRecordDrawers();
+  const [importing, setImporting] = useState(false);
 
   const label = type === "client" ? "Clients" : type === "prospect" ? "Prospects" : "Companies";
   const addLabel = type === "client" ? "Add client" : type === "prospect" ? "Add prospect" : "Add company";
@@ -31,7 +33,7 @@ export default function Companies({ type }: { type: "all" | Status }) {
     <>
       <PageHeader title={label}
         sub={type === "client" ? "Companies you're working with." : type === "prospect" ? "Companies you're pursuing." : "Every client and prospect in your workspace."}
-        actions={isAdmin && <Button variant="primary" onClick={() => openCompany(null, preset)}>{addLabel}</Button>} />
+        actions={isAdmin && <><Button onClick={() => setImporting(true)}>Import CSV</Button><Button variant="primary" onClick={() => openCompany(null, preset)}>{addLabel}</Button></>} />
       <Toolbar meta={`${fmtNum(rows.length)} ${rows.length === 1 ? "company" : "companies"}`}>
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, industry or location" aria-label="Search companies" className={`${toolInput} min-w-0 flex-1 sm:max-w-[320px]`} />
         {type === "all" && (
@@ -44,7 +46,7 @@ export default function Companies({ type }: { type: "all" | Status }) {
         rows={loaded.companies ? rows : []}
         onOpen={(c) => openCompany(c.id)}
         empty={!loaded.companies ? <Empty title="Loading…" /> : q || typeFilter ? <Empty title="No matches">Try a different search.</Empty>
-          : <Empty title={`No ${label.toLowerCase()} yet`} action={isAdmin && <Button variant="primary" onClick={() => openCompany(null, preset)}>{addLabel}</Button>}>Add your first one to start building your pipeline.</Empty>}
+          : <Empty title={`No ${label.toLowerCase()} yet`} action={isAdmin && <div className="flex flex-wrap justify-center gap-3"><Button onClick={() => setImporting(true)}>Import CSV</Button><Button variant="primary" onClick={() => openCompany(null, preset)}>{addLabel}</Button></div>}>Add your first one, or import a CSV of companies and contacts.</Empty>}
         columns={[
           { key: "name", label: "Name", render: (c) => <span className="font-semibold">{c.name}</span> },
           ...(type === "all" ? [{ key: "type", label: "Type", render: (c: Company) => <Tag status={c.type} /> }] : []),
@@ -56,6 +58,7 @@ export default function Companies({ type }: { type: "all" | Status }) {
         ]}
       />
       {drawers}
+      <ImportDrawer open={importing} onClose={() => setImporting(false)} defaultAs={type === "all" ? undefined : type} mode="companies" />
     </>
   );
 }
